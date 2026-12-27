@@ -432,7 +432,7 @@ void Tools::write(const Tools::Problem &problem, std::ostream &out) {
 
 llvm::Expected<Tools::Problem> Tools::read(const std::filesystem::path &file) {
   std::ifstream in(file);
-  TT_assertv(in.is_open(), "couldn't open output file [{}]", file);
+  TT_assertv(in.is_open(), "couldn't open output file [{}]", file.string());
 
   return read(in);
 }
@@ -442,7 +442,7 @@ void Tools::write(const Tools::Problem &problem,
   TT_assertv(problem.valid(), "expected a valid problem");
 
   std::ofstream out(file);
-  TT_assertv(out.is_open(), "couldn't open output file [{}]", file);
+  TT_assertv(out.is_open(), "couldn't open output file [{}]", file.string());
 
   return write(problem, out);
 }

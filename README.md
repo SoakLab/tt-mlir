@@ -1,3 +1,13 @@
+> [!IMPORTANT]
+> **This branch is the Windows port of tt-mlir, for the [tt-wind](https://github.com/luxlith/tt-wind) driver** (Windows 11,
+> Blackhole p150a). A community project, not made or supported by Tenstorrent.
+>
+> - **Start here: [windows/README.md](windows/README.md)** (versions, build, use, what was tested, what is not ported) · [한국어 안내](windows/README.ko.md)
+> - It needs [ttnn for Windows](https://github.com/luxlith/tt-metal/tree/p150-windows/windows). The versions on PyPI are for
+>   Linux only.
+>
+> Below is upstream's text for Linux, unchanged.
+
 [![Tests][tests badge]][tests]
 [![Codecov][codecov badge]][codecov]
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/tenstorrent/tt-mlir)

@@ -168,7 +168,7 @@ protected:
         // Get relative path from tempDir
         std::filesystem::path relativePath =
             std::filesystem::relative(entry.path(), tempDir);
-        filepaths.push_back(relativePath.string());
+        filepaths.push_back(relativePath.generic_string());
       }
     }
     return filepaths;

@@ -46,7 +46,8 @@ public:
     context.loadDialect<mlir::tt::ttnn::TTNNDialect>();
     module = mlir::ModuleOp::create(builder.getUnknownLoc());
     builder.setInsertionPointToStart(&module->getBodyRegion().front());
-    mlir::tt::ttcore::registerDevice(module.get());
+    ASSERT_TRUE(
+        mlir::succeeded(mlir::tt::ttcore::registerDevice(module.get())));
   }
 
   void TearDown() override {

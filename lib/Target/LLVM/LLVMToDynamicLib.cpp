@@ -29,12 +29,16 @@
 #include "llvm/Target/TargetOptions.h"
 #include "llvm/TargetParser/Host.h"
 
+#ifdef TTMLIR_ENABLE_LLD
 #include "lld/Common/Driver.h"
+#endif
 
 #include "mlir/IR/BuiltinOps.h"
 #include <fstream>
 
+#ifdef TTMLIR_ENABLE_LLD
 LLD_HAS_DRIVER(elf)
+#endif
 
 namespace mlir::tt::llvm_to_cpu {
 
@@ -155,6 +159,11 @@ llvm::LogicalResult compileToObject(llvm::Module &module,
 llvm::LogicalResult
 linkDynamicLibrary(llvm::StringRef libraryName,
                    ArrayRef<llvm::StringRef> objectFileNames) {
+#ifndef TTMLIR_ENABLE_LLD
+  llvm::errs() << "This build has no linker for CPU-hoisted code "
+                  "(TTMLIR_ENABLE_LLD=OFF)\n";
+  return llvm::failure();
+#else
   // Build argv-style argument list for LLD.
   SmallVector<const char *, 16> args;
   args.push_back("ld.lld");
@@ -192,6 +201,7 @@ linkDynamicLibrary(llvm::StringRef libraryName,
   }
 
   return llvm::success();
+#endif
 }
 
 // Verify that all operations in given module are in LLVM Dialect.

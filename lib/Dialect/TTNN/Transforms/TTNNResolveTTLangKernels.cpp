@@ -121,10 +121,17 @@ public:
       return signalPassFailure();
     }
 
+#ifdef TTMLIR_ENABLE_TT_LANG_PYBIND_RESOLVER
     if (mlir::failed(resolveTTLangKernelsViaPython(
             unresolvedOps, *meshOr, pythonModule, pythonFunction))) {
       return signalPassFailure();
     }
+#else
+    unresolvedOps.front().emitError()
+        << "this build cannot compile tt-lang kernels "
+           "(TTMLIR_ENABLE_TT_LANG_PYBIND_RESOLVER=OFF)";
+    return signalPassFailure();
+#endif
   }
 };
 

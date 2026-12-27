@@ -1,6 +1,8 @@
 # Find MLIR and LLVM
 find_package(MLIR REQUIRED CONFIG)
-find_package(LLD REQUIRED CONFIG)
+if(TTMLIR_ENABLE_LLD)
+  find_package(LLD REQUIRED CONFIG)
+endif()
 message(STATUS "Using MLIRConfig.cmake in: ${MLIR_DIR}")
 message(STATUS "Using LLVMConfig.cmake in: ${LLVM_DIR}")
 message(STATUS "Using LLDConfig.cmake in: ${LLD_CMAKE_DIR}")

@@ -8,6 +8,8 @@
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
+#include "llvm/ADT/bit.h"
+#include "llvm/Support/MathExtras.h"
 
 #include <cmath>
 #include <limits>
@@ -494,12 +496,12 @@ struct DecomposeRepeatPattern : public OpRewritePattern<RepeatOp> {
     int64_t originalDimSize = inputType.getShape()[dim];
 
     // Find the highest set bit to know when to stop building chunks.
-    int64_t highestBit = 63 - __builtin_clzll(repeatCount);
+    int64_t highestBit = llvm::Log2_64(repeatCount);
 
     // Build power-of-two chunks and collect those needed based on set bits.
     // Reserve capacity based on the number of set bits (popcount).
     SmallVector<Value> partsToConcat;
-    partsToConcat.reserve(__builtin_popcountll(repeatCount));
+    partsToConcat.reserve(llvm::popcount(static_cast<uint64_t>(repeatCount)));
 
     Value currentChunk = input;
     auto dimAttr = rewriter.getSI32IntegerAttr(static_cast<int32_t>(dim));

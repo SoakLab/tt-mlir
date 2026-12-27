@@ -55,7 +55,11 @@ TEST(LoggerTest, LoggingOutput) {
   llvm::setCurrentDebugTypes(debugTypes, 2);
 
   // Set log level to TRACE to see all messages
+#ifdef _WIN32
+  _putenv_s("TTMLIR_LOGGER_LEVEL", "TRACE");
+#else
   setenv("TTMLIR_LOGGER_LEVEL", "TRACE", 1);
+#endif
 
   // Start capturing stderr because that's where the logs go
   testing::internal::CaptureStderr();

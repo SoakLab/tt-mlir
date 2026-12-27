@@ -6,6 +6,18 @@ execute_process(
   OUTPUT_STRIP_TRAILING_WHITESPACE
 )
 
+# A shallow checkout has neither the tags nor the commits to count. Such a build
+# names its version, and nothing is fetched.
+if(DEFINED TTMLIR_VERSION)
+  string(REGEX MATCH "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$" VERSION_MATCH "${TTMLIR_VERSION}")
+  if(NOT VERSION_MATCH)
+    message(FATAL_ERROR "TTMLIR_VERSION must be <major>.<minor>.<patch>, not \"${TTMLIR_VERSION}\"")
+  endif()
+  set(TTMLIR_VERSION_MAJOR ${CMAKE_MATCH_1})
+  set(TTMLIR_VERSION_MINOR ${CMAKE_MATCH_2})
+  set(TTMLIR_VERSION_PATCH ${CMAKE_MATCH_3})
+else()
+
 # Check if tags exist and fetch from remote if they don't
 execute_process(
   COMMAND git tag -l "v[0-9]*.[0-9]*"
@@ -61,6 +73,8 @@ string(REGEX MATCH "^v([0-9]+)\\.([0-9]+)$" GIT_TAG_MATCH ${GIT_TAG})
 set(TTMLIR_VERSION_MAJOR ${CMAKE_MATCH_1})
 set(TTMLIR_VERSION_MINOR ${CMAKE_MATCH_2})
 set(TTMLIR_VERSION_PATCH ${GIT_COMMITS})
+
+endif()
 
 message(STATUS "Project commit hash: ${TTMLIR_GIT_HASH}")
 message(STATUS "Project version: ${TTMLIR_VERSION_MAJOR}.${TTMLIR_VERSION_MINOR}.${TTMLIR_VERSION_PATCH}")

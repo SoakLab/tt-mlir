@@ -1,0 +1,92 @@
+# tt-mlir on Windows
+
+tt-mlir is the compiler inside TT-Forge. This branch builds its two programs `ttmlir-opt.exe` and `ttmlir-translate.exe` on
+**Windows 11** with Microsoft's compiler. They turn a model, written as StableHLO or TTIR, into Python code that calls TT-NN.
+[ttnn for Windows](https://github.com/luxlith/tt-metal/tree/p150-windows/windows) runs that code on a card with the
+[tt-wind](https://github.com/luxlith/tt-wind) driver.
+A community project, not made or supported by Tenstorrent. [한국어](README.ko.md)
+
+**To run models, take [TT-Forge for Windows](https://github.com/luxlith/tt-forge/tree/windows/windows)**: its wheel holds both programs
+and everything around them. This page is for those who build or change the compiler.
+
+## Versions
+
+| Part | Version |
+|---|---|
+| tt-mlir | 0.0.4231, the 4231st commit after upstream's tag `v0.0` |
+| LLVM, StableHLO, Shardy, FlatBuffers | the commits that [env/CMakeLists.txt](../env/CMakeLists.txt) names, with upstream's patches |
+| ttnn that the generated code calls | 0.81.0.dev20261017+windows1. Upstream builds this tt-mlir against an older tt-metal of September 2026 |
+
+## Build
+
+Needs Visual Studio 2022 Build Tools with the C++ workload (its CMake and Ninja are used), Python 3.13, Git, about 30 GB of disk
+and 32 GB of memory. LLVM takes an hour or more.
+
+```bat
+git clone -b windows https://github.com/luxlith/tt-mlir.git C:\tm\src
+cd C:\tm\src
+py -3.13 windows\get_toolchain.py C:\tm\t
+windows\build_toolchain.cmd C:\tm\t 6
+py -3.13 -m venv C:\tm\venv
+C:\tm\venv\Scripts\python -m pip install lit filecheck
+windows\build.cmd C:\tm\t C:\tm\b C:\tm\venv 6
+```
+
+- Keep the folder names short: Windows refuses paths of more than 260 characters.
+- The number is how many files are compiled at once. Take 2 GB of free memory for each.
+- The programs are then in `C:\tm\b\bin`.
+
+## Use
+
+```bat
+ttmlir-opt --stablehlo-to-ttir-pipeline "--ttir-to-emitpy-pipeline=mock-system-desc-arch=blackhole" model.mlir -o lowered.mlir
+ttmlir-translate --mlir-to-python lowered.mlir -o model.py
+```
+
+`mock-system-desc-arch=blackhole` makes the compiler plan for a Blackhole card with 11 x 10 cores, 110 in all. That is what ttnn uses
+of a p150a with firmware 19.5 or later.
+
+## What has been tested
+
+On one PC with Windows 11 and Visual Studio 2022 Build Tools (compiler 19.44):
+
+- Upstream's compiler tests in `test/ttmlir`: of 2190 files, 1875 pass and 313 are skipped because they need the op model or another
+  card. Two do not pass:
+  - `Translate/LLVM/dylib.mlir` needs the linker lld, which this build leaves out. It makes an ELF library for the runtime on Linux.
+  - `Dialect/TTKernel/no_colon_mnemonics.mlir` stops at the quotation marks in its command line. The check inside it, run by itself, passes.
+- Upstream's unit tests in `test/unittests`: all 137 pass.
+- PyTorch, JAX and ONNX models, from the model to a result on the card: see [TT-Forge for Windows](https://github.com/luxlith/tt-forge/tree/windows/windows#what-has-been-tested).
+
+To run the tests, first build them with `windows\build.cmd C:\tm\t C:\tm\b C:\tm\venv 6 MLIRUnitTests`. The four variables only have to
+be set, their folders are not used here:
+
+```bat
+set PYTHONUTF8=1
+set TT_MLIR_HOME=C:\tm\src
+set TT_METAL_HOME=C:\tm\src
+set TT_METAL_RUNTIME_ROOT=C:\tm\src
+set TT_METAL_BUILD_HOME=C:\tm\src
+set PATH=C:\tm\t\bin;%PATH%
+C:\tm\venv\Scripts\python C:\tm\t\src\llvm-project\llvm\utils\lit\lit.py -q C:\tm\b\test\ttmlir C:\tm\b\test\unittests
+```
+
+## What is not ported
+
+- The runtime (`ttrt`, flatbuffer files) and the op model, which needs that runtime. The options for them stop with a message.
+- The Python bindings, tt-explorer and tt-alchemist.
+- `ttnn.tt_lang_op`: kernels in TT-Lang inside a model. TT-Lang by itself [works](https://github.com/luxlith/tt-lang/tree/windows/windows).
+
+## What was changed
+
+| Part | Change |
+|---|---|
+| CMake files | options for Microsoft's compiler; `TTMLIR_ENABLE_LLD`, `TTMLIR_ENABLE_TT_LANG_PYBIND_RESOLVER` and `TTMLIR_ENABLE_DOCS`, which are on as before unless you turn them off; texts longer than 16 KB in several pieces |
+| C++ | what only Clang and GCC know, in LLVM's portable names; `registerDevice` declared with the result type it is defined with, because the names that Microsoft's compiler gives to functions contain it |
+| Unit tests | the names of folders and the setting of a variable |
+
+`git log` shows every change. What the compiler does stays the same.
+
+## Licences
+
+tt-mlir and the changes are under the Apache License 2.0. The programs hold code of StableHLO, Shardy and FlatBuffers
+(Apache License 2.0) and LLVM (Apache License 2.0 with LLVM exceptions).

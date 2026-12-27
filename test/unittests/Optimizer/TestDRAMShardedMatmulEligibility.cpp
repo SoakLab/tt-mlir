@@ -54,7 +54,7 @@ public:
   void initModule(ttcore::Arch arch) {
     module = mlir::ModuleOp::create(builder.getUnknownLoc());
     builder.setInsertionPointToStart(&module->getBodyRegion().front());
-    ttcore::registerDevice(module.get(), arch);
+    ASSERT_TRUE(mlir::succeeded(ttcore::registerDevice(module.get(), arch)));
     module->getOperation()->setAttr(utils::g_TensorL1UsageCapAttrName,
                                     builder.getF32FloatAttr(0.95f));
     // DS is off unless asked for.

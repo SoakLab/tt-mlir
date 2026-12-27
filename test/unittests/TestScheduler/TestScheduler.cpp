@@ -55,7 +55,8 @@ public:
     context.loadDialect<ttir::TTIRDialect>();
     module = mlir::ModuleOp::create(builder.getUnknownLoc());
     builder.setInsertionPointToStart(&module->getBodyRegion().front());
-    mlir::tt::ttcore::registerDevice(module.get());
+    ASSERT_TRUE(
+        mlir::succeeded(mlir::tt::ttcore::registerDevice(module.get())));
     createFuncOp();
   }
 

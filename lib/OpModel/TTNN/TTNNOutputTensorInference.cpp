@@ -11,6 +11,7 @@
 #include "ttmlir/Dialect/TTNN/IR/TTNNOpsAttrs.h"
 #include "ttmlir/OpModel/TTNN/Conversion.h"
 
+#include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
 
 #include <ttnn/tensor/tensor_spec.hpp>
@@ -92,8 +93,8 @@ getPreparedConv2dWeightsOutputTensor(Conv2dOp *op,
       llvm::SmallVector<int64_t>(shape.cbegin(), shape.cend()),
       outputLayout.getScalarElementType(), outputLayout);
 #else
-  assert(false &&
-         "Cannot calculate conv2d prepared weights shape without op model");
+  llvm::report_fatal_error(
+      "Cannot calculate conv2d prepared weights shape without op model");
 #endif
 }
 
@@ -134,8 +135,9 @@ getPreparedConvTranspose2dWeightsOutputTensor(ConvTranspose2dOp *op,
       llvm::SmallVector<int64_t>(shape.cbegin(), shape.cend()),
       outputLayout.getScalarElementType(), outputLayout);
 #else
-  assert(false && "Cannot calculate conv_transpose2d prepared weights shape "
-                  "without op model");
+  llvm::report_fatal_error(
+      "Cannot calculate conv_transpose2d prepared weights shape "
+      "without op model");
 #endif
 }
 
@@ -180,9 +182,9 @@ getPreparedMoEComputeW0W1WeightsOutputType(PrepareMoEComputeW0W1WeightsOp *op) {
       llvm::SmallVector<int64_t>(shape.cbegin(), shape.cend()),
       outLayout.getScalarElementType(), outLayout);
 #else
-  assert(false &&
-         "Cannot calculate prepare_moe_compute_w0_w1_weights shape without "
-         "op model");
+  llvm::report_fatal_error(
+      "Cannot calculate prepare_moe_compute_w0_w1_weights shape without "
+      "op model");
 #endif
 }
 
@@ -220,8 +222,9 @@ getPreparedMoEComputeW2WeightsOutputType(PrepareMoEComputeW2WeightsOp *op) {
       llvm::SmallVector<int64_t>(shape.cbegin(), shape.cend()),
       outLayout.getScalarElementType(), outLayout);
 #else
-  assert(false && "Cannot calculate prepare_moe_compute_w2_weights shape "
-                  "without op model");
+  llvm::report_fatal_error(
+      "Cannot calculate prepare_moe_compute_w2_weights shape "
+      "without op model");
 #endif
 }
 
@@ -234,8 +237,8 @@ CoreRangeSetAttr getMoeTilizeDrainCoreRangeSet(MoeComputeOp *op) {
       op->getContext(), op->getOutputHeightShardDim(), hiddenSize,
       op->getMuxCoreRangeSet());
 #else
-  assert(false &&
-         "Cannot deduce moe_compute tilize drain core without op model");
+  llvm::report_fatal_error(
+      "Cannot deduce moe_compute tilize drain core without op model");
 #endif
 }
 

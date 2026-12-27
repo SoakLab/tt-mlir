@@ -54,7 +54,7 @@ index 0000000..ec8d310
 +set(SHARDY_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 +set(SHARDY_BINARY_DIR ${CMAKE_CURRENT_BINARY_DIR})
 +
-+add_compile_options(-Wno-deprecated-declarations -Wno-unused-but-set-variable -Wno-sign-compare -Wno-defaulted-function-deleted)
++add_compile_options("$<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wno-deprecated-declarations;-Wno-unused-but-set-variable;-Wno-sign-compare;-Wno-defaulted-function-deleted>")
 +
 +add_subdirectory(shardy/common)
 +add_subdirectory(shardy/dialect/sdy/ir)

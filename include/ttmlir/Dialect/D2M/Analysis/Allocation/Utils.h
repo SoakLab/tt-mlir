@@ -52,7 +52,7 @@ inline bool debugEnabled() {
           ttmlir::isLogLevelEnabled(ttmlir::LogLevel::Debug));
 }
 
-#define TT_UNLIKELY(condition) __builtin_expect(static_cast<bool>(condition), 0)
+#define TT_UNLIKELY(condition) LLVM_UNLIKELY(condition)
 #define TT_DEBUG_ENABLED()                                                     \
   TT_UNLIKELY(mlir::tt::d2m::allocation::debugEnabled())
 

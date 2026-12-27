@@ -1,7 +1,13 @@
 
 # TestUtils lib provides extensions to gtest functionality.
 
-find_package(GTest REQUIRED)
+if (WIN32)
+  # The gtest that LLVM installed, the one all the unit tests are linked with.
+  set(TESTLIB_GTEST llvm_gtest_main llvm_gtest)
+else()
+  find_package(GTest REQUIRED)
+  set(TESTLIB_GTEST GTest::gtest GTest::gtest_main)
+endif()
 
 set(TESTLIB TTMLIRTestUtils)
 add_library(${TESTLIB})
@@ -20,4 +26,4 @@ target_include_directories(${TESTLIB}
     ${CMAKE_CURRENT_LIST_DIR}/../
 )
 
-target_link_libraries(${TESTLIB} GTest::gtest GTest::gtest_main)
+target_link_libraries(${TESTLIB} ${TESTLIB_GTEST})

@@ -24,6 +24,10 @@ else()
 message(FATAL_ERROR "LLVM codegen/ASM parser libs: This HW architecture (${CMAKE_SYSTEM_PROCESSOR}) is not configured in cmake lib dependencies.")
 endif()
 
+if(TTMLIR_ENABLE_LLD)
+    list(APPEND LLVM_LIBS lldELF)
+endif()
+
 add_mlir_translation_library(TTLLVMToDynamicLib
     LLVMToDynamicLib.cpp
     LLVMToDynamicLibRegistration.cpp
@@ -34,6 +38,9 @@ add_mlir_translation_library(TTLLVMToDynamicLib
 
     LINK_LIBS PUBLIC
     MLIRLLVMDialect
-    lldELF
     ${LLVM_LIBS}
 )
+
+if(TTMLIR_ENABLE_LLD)
+    target_compile_definitions(obj.TTLLVMToDynamicLib PRIVATE TTMLIR_ENABLE_LLD)
+endif()

@@ -18,6 +18,8 @@ endif()
 # required for the libpython link so `Py_*` symbols resolve when this
 # pass is loaded into a binary that didn't bring its own libpython (e.g.
 # `ttmlir-opt`).
+if(TTMLIR_ENABLE_TT_LANG_PYBIND_RESOLVER)
+set(TT_LANG_RESOLVER_SRCS TTNNResolveTTLangKernelsPython.cpp)
 find_package(Python3 COMPONENTS Interpreter Development REQUIRED)
 
 # Locate pybind11 in the active Python environment unless the caller has
@@ -35,11 +37,15 @@ if(NOT pybind11_DIR)
     endif()
 endif()
 find_package(pybind11 CONFIG REQUIRED)
+else()
+# LLVM refuses a source file that no target of the folder names.
+set(LLVM_OPTIONAL_SOURCES TTNNResolveTTLangKernelsPython.cpp)
+endif()
 
 add_mlir_dialect_library(MLIRTTNNTransforms
         Passes.cpp
         TTNNResolveTTLangKernels.cpp
-        TTNNResolveTTLangKernelsPython.cpp
+        ${TT_LANG_RESOLVER_SRCS}
         TTNNLowerTTLangToGeneric.cpp
         OptimizerPasses/OperationValidationAndFallback.cpp
         OptimizerPasses/DevicePassesWrapper.cpp
@@ -151,6 +157,7 @@ add_mlir_dialect_library(MLIRTTNNTransforms
 #   * `-fexceptions`  -- pybind11's `error_already_set` propagates
 #                        via `throw`; LLVM/MLIR libraries default
 #                        to `-fno-exceptions`.
+if(TTMLIR_ENABLE_TT_LANG_PYBIND_RESOLVER)
 set_source_files_properties(
     "TTNNResolveTTLangKernelsPython.cpp"
     PROPERTIES
@@ -168,3 +175,5 @@ set_source_files_properties(
 # up).
 target_include_directories(obj.MLIRTTNNTransforms PRIVATE
     $<TARGET_PROPERTY:pybind11::pybind11,INTERFACE_INCLUDE_DIRECTORIES>)
+target_compile_definitions(obj.MLIRTTNNTransforms PRIVATE TTMLIR_ENABLE_TT_LANG_PYBIND_RESOLVER)
+endif()

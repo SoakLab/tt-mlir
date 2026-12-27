@@ -48,7 +48,8 @@ public:
     SingletonDeviceContext::getInstance().reshapeMeshDevice(
         {meshRows, meshCols});
 
-    mlir::tt::ttcore::registerDevice(module.get());
+    ASSERT_TRUE(
+        mlir::succeeded(mlir::tt::ttcore::registerDevice(module.get())));
   }
 
   void SetUp() override {
@@ -191,7 +192,8 @@ public:
     builder.setInsertionPointToStart(&module->getBodyRegion().front());
 
     reopenMockDevice(ttcore::Arch::Blackhole, {1, 1});
-    mlir::tt::ttcore::registerDevice(module.get());
+    ASSERT_TRUE(
+        mlir::succeeded(mlir::tt::ttcore::registerDevice(module.get())));
   }
 
   void TearDown() override {

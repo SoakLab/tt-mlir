@@ -12,7 +12,17 @@ function(generate_raw_string_header INPUT_FILE OUTPUT_FILE VARIABLE_NAME)
 
   # Write the header file content
   file(WRITE "${OUTPUT_FILE}" "// Auto-generated from ${INPUT_FILE} - Do not edit directly\n")
-  file(APPEND "${OUTPUT_FILE}" "static constexpr char ${VARIABLE_NAME}[] = R\"${DELIM}(\n${FILE_CONTENT})${DELIM}\";\n")
+  # MSVC limits one literal to 16 KB. Adjacent literals are one string.
+  string(LENGTH "${FILE_CONTENT}" CONTENT_LENGTH)
+  set(CHUNK_SIZE 8000)
+  file(APPEND "${OUTPUT_FILE}" "static constexpr char ${VARIABLE_NAME}[] = \"\\n\"")
+  set(CHUNK_START 0)
+  while(CHUNK_START LESS CONTENT_LENGTH)
+    string(SUBSTRING "${FILE_CONTENT}" ${CHUNK_START} ${CHUNK_SIZE} CHUNK)
+    file(APPEND "${OUTPUT_FILE}" "\nR\"${DELIM}(${CHUNK})${DELIM}\"")
+    math(EXPR CHUNK_START "${CHUNK_START} + ${CHUNK_SIZE}")
+  endwhile()
+  file(APPEND "${OUTPUT_FILE}" ";\n")
   file(APPEND "${OUTPUT_FILE}" "static constexpr unsigned int ${VARIABLE_NAME}_len = sizeof(${VARIABLE_NAME}) - 1;\n")
 endfunction()
 

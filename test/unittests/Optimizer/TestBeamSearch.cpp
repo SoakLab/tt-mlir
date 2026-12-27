@@ -41,7 +41,8 @@ public:
     context.loadDialect<mlir::func::FuncDialect>();
     module = mlir::ModuleOp::create(builder.getUnknownLoc());
     builder.setInsertionPointToStart(&module->getBodyRegion().front());
-    mlir::tt::ttcore::registerDevice(module.get());
+    ASSERT_TRUE(
+        mlir::succeeded(mlir::tt::ttcore::registerDevice(module.get())));
     mlir::tt::ttnn::op_model::SingletonDeviceContext::getInstance()
         .openDevice();
 
