@@ -2,11 +2,11 @@
 
 tt-mlir은 TT-Forge 안에 있는 컴파일러입니다. 이 가지(branch)는 그 두 프로그램 `ttmlir-opt.exe`와 `ttmlir-translate.exe`를 **윈도우 11**에서
 마이크로소프트 컴파일러로 만듭니다. 두 프로그램은 StableHLO나 TTIR(모델을 적는 글 형식)로 된 모델을 TT-NN을 부르는 파이썬 코드로 바꿉니다.
-그 코드는 [윈도우용 ttnn](https://github.com/luxlith/tt-metal/tree/p150-windows/windows)이 [tt-wind](https://github.com/luxlith/tt-wind)
+그 코드는 [윈도우용 ttnn](https://github.com/SoakLab/tt-metal/tree/p150-windows/windows)이 [tt-wind](https://github.com/SoakLab/tt-wind)
 드라이버로 카드에서 돌립니다.
 개인이 만든 것이고 Tenstorrent가 만들거나 지원하지 않습니다. [English](README.md)
 
-**모델을 돌리려면 [윈도우용 TT-Forge](https://github.com/luxlith/tt-forge/blob/windows/windows/README.ko.md)를 쓰세요.** 두 프로그램과 필요한
+**모델을 돌리려면 [윈도우용 TT-Forge](https://github.com/SoakLab/tt-forge/blob/windows/windows/README.ko.md)를 쓰세요.** 두 프로그램과 필요한
 것이 모두 들어 있습니다. 이 글은 컴파일러를 직접 만들거나 고치려는 분을 위한 것입니다.
 
 ## 버전
@@ -23,7 +23,7 @@ tt-mlir은 TT-Forge 안에 있는 컴파일러입니다. 이 가지(branch)는 �
 LLVM에 한 시간 넘게 걸립니다.
 
 ```bat
-git clone -b windows https://github.com/luxlith/tt-mlir.git C:\tm\src
+git clone -b windows https://github.com/SoakLab/tt-mlir.git C:\tm\src
 cd C:\tm\src
 py -3.13 windows\get_toolchain.py C:\tm\t
 windows\build_toolchain.cmd C:\tm\t 6
@@ -55,7 +55,7 @@ PC 한 대(윈도우 11, Visual Studio 2022 Build Tools의 컴파일러 19.44)�
   - `Translate/LLVM/dylib.mlir`: 이 빌드에서 뺀 링커 lld가 있어야 합니다. 리눅스용 실행기가 쓰는 ELF 라이브러리를 만드는 시험입니다.
   - `Dialect/TTKernel/no_colon_mnemonics.mlir`: 명령 줄의 따옴표에서 멈춥니다. 그 안의 검사만 따로 돌리면 통과합니다.
 - 원본의 단위 시험(`test/unittests`): 137개가 모두 통과했습니다.
-- PyTorch, JAX, ONNX 모델을 카드의 결과까지: [윈도우용 TT-Forge](https://github.com/luxlith/tt-forge/blob/windows/windows/README.ko.md)에 적었습니다.
+- PyTorch, JAX, ONNX 모델을 카드의 결과까지: [윈도우용 TT-Forge](https://github.com/SoakLab/tt-forge/blob/windows/windows/README.ko.md)에 적었습니다.
 
 시험을 돌리려면 먼저 `windows\build.cmd C:\tm\t C:\tm\b C:\tm\venv 6 MLIRUnitTests`로 시험을 빌드합니다. 아래 변수 네 개는 값이 있기만 하면
 됩니다. 여기서는 그 폴더를 쓰지 않습니다.
@@ -74,7 +74,7 @@ C:\tm\venv\Scripts\python C:\tm\t\src\llvm-project\llvm\utils\lit\lit.py -q C:\t
 
 - 실행기(`ttrt`, flatbuffer 파일)와, 그것이 있어야 하는 op model. 이것을 켜면 안내를 내고 멈춥니다.
 - 파이썬 연결, tt-explorer, tt-alchemist.
-- `ttnn.tt_lang_op`(모델 안에 TT-Lang 커널을 넣는 기능). TT-Lang 자체는 [됩니다](https://github.com/luxlith/tt-lang/blob/windows/windows/README.ko.md).
+- `ttnn.tt_lang_op`(모델 안에 TT-Lang 커널을 넣는 기능). TT-Lang 자체는 [됩니다](https://github.com/SoakLab/tt-lang/blob/windows/windows/README.ko.md).
 
 ## 바꾼 것
 
@@ -88,7 +88,7 @@ C:\tm\venv\Scripts\python C:\tm\t\src\llvm-project\llvm\utils\lit\lit.py -q C:\t
 
 ## 바로잡은 계산
 
-오류 없이 변환되고도 틀린 수가 나오거나, 카드가 할 수 있는데도 거절되는 모델이 있었습니다. [윈도우용 TT-Forge](https://github.com/luxlith/tt-forge/blob/windows/windows/README.ko.md)를 시험하며 찾은 것을 이 가지에서 고쳤습니다.
+오류 없이 변환되고도 틀린 수가 나오거나, 카드가 할 수 있는데도 거절되는 모델이 있었습니다. [윈도우용 TT-Forge](https://github.com/SoakLab/tt-forge/blob/windows/windows/README.ko.md)를 시험하며 찾은 것을 이 가지에서 고쳤습니다.
 
 | 연산 | 전 | 지금 |
 |---|---|---|
@@ -106,6 +106,11 @@ C:\tm\venv\Scripts\python C:\tm\t\src\llvm-project\llvm\utils\lit\lit.py -q C:\t
 | 번호로 고르는 상수 표, 크기 1인 차원으로 끝나는 일부 모양 바꾸기 | 컴파일러가 멈춤 | 변환됨 |
 
 C++에서 바꾼 것마다 `test/ttmlir`에 시험이 있습니다.
+
+## 묻거나 알리기
+
+이 저장소의 [이슈](https://github.com/SoakLab/tt-mlir/issues)에 한국어나 영어로 남겨 주세요. Tenstorrent는 이 윈도우판을 지원하지 않습니다. 실행한 명령, 오류 글 전체,
+윈도우와 드라이버와 꾸러미의 버전을 함께 적어 주시면 도움이 됩니다.
 
 ## 라이선스
 
