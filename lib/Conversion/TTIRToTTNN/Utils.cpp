@@ -59,7 +59,7 @@ ttnn::PermuteOp generatePermute(mlir::TypedValue<mlir::RankedTensorType> input,
 
 ttnn::PadOp generatePad(mlir::TypedValue<mlir::RankedTensorType> input,
                         ArrayRef<int32_t> padding, PatternRewriter &rewriter,
-                        mlir::Location newLoc) {
+                        mlir::Location newLoc, float value) {
   RankedTensorType inputType = input.getType();
   llvm::ArrayRef<int64_t> inputShape = inputType.getShape();
 
@@ -76,7 +76,7 @@ ttnn::PadOp generatePad(mlir::TypedValue<mlir::RankedTensorType> input,
 
   return rewriter.create<ttnn::PadOp>(
       newLoc, outputType, input, rewriter.getDenseI32ArrayAttr(padding),
-      rewriter.getF32FloatAttr(0.0f), rewriter.getBoolAttr(true));
+      rewriter.getF32FloatAttr(value), rewriter.getBoolAttr(true));
 }
 } // namespace ttir_to_ttnn::utils
 } // namespace tt

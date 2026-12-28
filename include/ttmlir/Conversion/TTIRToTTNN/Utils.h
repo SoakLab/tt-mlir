@@ -36,7 +36,7 @@ generatePermute(mlir::TypedValue<mlir::RankedTensorType> input,
 mlir::tt::ttnn::PadOp
 generatePad(mlir::TypedValue<mlir::RankedTensorType> input,
             llvm::ArrayRef<int32_t> padding, mlir::PatternRewriter &rewriter,
-            mlir::Location newLoc);
+            mlir::Location newLoc, float value = 0.0f);
 } // namespace mlir::tt::ttir_to_ttnn::utils
 
 #endif

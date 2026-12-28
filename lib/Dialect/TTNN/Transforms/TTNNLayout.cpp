@@ -732,8 +732,10 @@ private:
     // rejects a tiled operand outright. If that is all the argument feeds,
     // convert at the boundary instead: the runtime does it once at bind time
     // rather than on every invocation. Requiring all uses to agree keeps
-    // arguments shared with e.g. a matmul tiled.
-    if (!arg.use_empty() && llvm::all_of(arg.getUses(), [](OpOperand &use) {
+    // arguments shared with e.g. a matmul tiled. A const-eval function has to
+    // take its arguments as its caller has them.
+    if (!ttmlir::utils::isConstEvalFunc(owningFunc) && !arg.use_empty() &&
+        llvm::all_of(arg.getUses(), [](OpOperand &use) {
           return mlir::isa<ttir::EmbeddingOp>(use.getOwner());
         })) {
       return true;

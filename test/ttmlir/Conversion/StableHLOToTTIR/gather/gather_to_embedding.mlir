@@ -378,4 +378,31 @@ module attributes {} {
     %0 = "stablehlo.gather"(%arg0, %arg1) <{dimension_numbers = #stablehlo.gather<offset_dims = [2], collapsed_slice_dims = [0], start_index_map = [0], index_vector_dim = 2>, indices_are_sorted = false, slice_sizes = array<i64: 1, 512>}> : (tensor<32128x512xbf16>, tensor<1x15xi64>) -> tensor<1x15x512xbf16>
     return %0 : tensor<1x15x512xbf16>
   }
+
+  // Dims of size 1 that lead start_index_map are left out of the flattened
+  // dim, so their indices must not count.
+  // CHECK-LABEL: func.func @gather_29
+  func.func @gather_29(%operand: tensor<1x4x5x7xf32>, %start_indices: tensor<1x4x3x2x4xi32>) -> tensor<1x4x3x2xf32> {
+    // CHECK: "ttir.permute"
+    // CHECK-SAME: permutation = array<i64: 1, 2, 3, 0>
+    // CHECK: "ttir.reshape"
+    // CHECK-SAME: (tensor<4x5x7x1xf32>) -> tensor<140x1xf32>
+    // CHECK: "ttir.constant"
+    // CHECK-SAME: dense<{{\[\[}}0.000000e+00], [3.500000e+01], [7.000000e+00], [1.000000e+00]]>
+    // CHECK: "ttir.matmul"
+    // CHECK: "ttir.embedding"
+    %0 = "stablehlo.gather"(%operand, %start_indices) <{dimension_numbers = #stablehlo.gather<collapsed_slice_dims = [0, 1, 2, 3], start_index_map = [0, 1, 2, 3], index_vector_dim = 4>, slice_sizes = array<i64: 1, 1, 1, 1>}> : (tensor<1x4x5x7xf32>, tensor<1x4x3x2x4xi32>) -> tensor<1x4x3x2xf32>
+    return %0 : tensor<1x4x3x2xf32>
+  }
+
+  // CHECK-LABEL: func.func @gather_30
+  func.func @gather_30(%operand: tensor<5x1x7xf32>, %start_indices: tensor<6x3xi32>) -> tensor<6xf32> {
+    // CHECK: "ttir.permute"
+    // CHECK-SAME: permutation = array<i64: 0, 2, 1>
+    // CHECK: "ttir.constant"
+    // CHECK-SAME: dense<{{\[\[}}7.000000e+00], [0.000000e+00], [1.000000e+00]]>
+    // CHECK: "ttir.embedding"
+    %0 = "stablehlo.gather"(%operand, %start_indices) <{dimension_numbers = #stablehlo.gather<collapsed_slice_dims = [0, 1, 2], start_index_map = [0, 1, 2], index_vector_dim = 1>, slice_sizes = array<i64: 1, 1, 1>}> : (tensor<5x1x7xf32>, tensor<6x3xi32>) -> tensor<6xf32>
+    return %0 : tensor<6xf32>
+  }
 }

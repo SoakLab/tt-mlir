@@ -270,6 +270,14 @@ inline Type dataTypeToElementType(mlir::MLIRContext *context, DataType dtype) {
 
 // Convenience function to convert any type to TTMLIR supported type.
 inline mlir::Type toTTMLIRSupportedDataType(Type elementType) {
+  // The hardware has no signed integers of 8 or 16 bits. Unsigned ones of the
+  // same size would turn negative numbers into large positive ones.
+  if (auto intType = dyn_cast<mlir::IntegerType>(elementType);
+      intType && !intType.isUnsigned() &&
+      (intType.getWidth() == 8 || intType.getWidth() == 16)) {
+    return dataTypeToElementType(elementType.getContext(), DataType::Int32);
+  }
+
   std::optional<DataType> dataType = elementTypeToDataTypeImpl(elementType);
 
   if (dataType) {
@@ -433,6 +441,17 @@ inline bool isNarrowingConversion(const DataType srcDtype,
   // Signed->Unsigned is always narrowing.
   assert(srcIsSigned && !dstIsSigned);
   return true;
+}
+
+// Returns true if the typecasts in -> mid -> out give other values than the
+// typecast in -> out, because mid cannot hold what in holds and out could.
+// FP->Int->FP is special and always counts, due to its truncation semantics
+// and application in QDQ models.
+inline bool losesValuesBetweenTypecasts(const DataType in, const DataType mid,
+                                        const DataType out) {
+  const bool isFpIntFp = isFloat(in) && !isFloat(mid) && isFloat(out);
+  return isFpIntFp ||
+         (isNarrowingConversion(in, mid) && !isNarrowingConversion(mid, out));
 }
 
 mlir::AffineMap collapsedLinearAffineMap(

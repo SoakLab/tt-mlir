@@ -76,4 +76,50 @@ module @test_conv_transpose {
       } : (tensor<1x64x1x6400xf32>, tensor<1x8x32x64xf32>) -> tensor<1x32x1x25600xf32>
     return %1 : tensor<1x32x1x25600xf32>
   }
+  // Without a reverse op, the kernel has to be turned around for the op. The
+  // padding of JAX's "SAME" is larger at the start.
+  func.func @test_conv_transpose2d_without_reverse(%arg0: tensor<1x8x8x4xf32>, %arg1: tensor<3x3x4x6xf32>) -> tensor<1x16x16x6xf32> {
+    // CHECK-LABEL: @test_conv_transpose2d_without_reverse
+    // CHECK: "ttir.reverse"(%arg1) <{dimensions = array<i64: 0, 1>}>
+    // CHECK: %[[CONV_T:[0-9]+]] = "ttir.conv_transpose2d"
+    // CHECK-SAME: output_padding = array<i32: 0, 0>,
+    // CHECK-SAME: padding = array<i32: 0, 0, 0, 0>,
+    // CHECK-SAME: -> tensor<1x17x17x6xf32>
+    // CHECK: "ttir.slice_static"(%[[CONV_T]])
+    // CHECK-SAME: begins = [0 : i32, 0 : i32, 0 : i32, 0 : i32], ends = [1 : i32, 16 : i32, 16 : i32, 6 : i32]
+    %0 = stablehlo.convolution(%arg0, %arg1)
+      dim_numbers = [b, 0, 1, f]x[0, 1, i, o]->[b, 0, 1, f],
+      window = {
+        stride = [1, 1],
+        pad = [[2, 1], [2, 1]],
+        lhs_dilate = [2, 2],
+        rhs_dilate = [1, 1]
+      } {
+        feature_group_count = 1 : i64,
+        batch_group_count = 1 : i64
+      } : (tensor<1x8x8x4xf32>, tensor<3x3x4x6xf32>) -> tensor<1x16x16x6xf32>
+    return %0 : tensor<1x16x16x6xf32>
+  }
+
+  // The reverse op of a 1D convolution is not lost behind the reshape op.
+  func.func @test_conv_transpose1d_with_reverse(%arg0: tensor<2x8x32xf32>, %arg1: tensor<4x6x8xf32>) -> tensor<2x6x64xf32> {
+    // CHECK-LABEL: @test_conv_transpose1d_with_reverse
+    // CHECK-NOT: "ttir.reverse"(%{{[0-9]+}})
+    // CHECK: "ttir.reshape"(%arg1) <{shape = [4 : i32, 6 : i32, 8 : i32, 1 : i32]}>
+    // CHECK-NOT: "ttir.reverse"(%{{[0-9]+}})
+    // CHECK: "ttir.conv_transpose2d"
+    %0 = stablehlo.reverse %arg1, dims = [0] : tensor<4x6x8xf32>
+    %1 = stablehlo.convolution(%arg0, %0)
+      dim_numbers = [b, f, 0]x[0, o, i]->[b, f, 0],
+      window = {
+        stride = [1],
+        pad = [[2, 2]],
+        lhs_dilate = [2],
+        rhs_dilate = [1]
+      } {
+        feature_group_count = 1 : i64,
+        batch_group_count = 1 : i64
+      } : (tensor<2x8x32xf32>, tensor<4x6x8xf32>) -> tensor<2x6x64xf32>
+    return %1 : tensor<2x6x64xf32>
+  }
 }

@@ -12,15 +12,33 @@ func.func public @constant_i1() -> tensor<32x32xi1> {
 func.func public @constant_i8() -> tensor<32x32xi8> {
   // CHECK: "ttir.full"
   // CHECK-SAME: value = 1 : i32
-  // CHECK-SAME: -> tensor<32x32xui8>
+  // CHECK-SAME: -> tensor<32x32xsi32>
   %0 = "ttir.constant"() <{value = dense<1> : tensor<32x32xi8>}> : () -> tensor<32x32xi8>
   return %0 : tensor<32x32xi8>
+}
+
+// The hardware has no signed integers of 8 or 16 bits. Negative numbers have to
+// stay negative.
+func.func public @constant_negative_i8() -> tensor<3xi8> {
+  // CHECK-LABEL: @constant_negative_i8
+  // CHECK: "ttir.constant"
+  // CHECK-SAME: value = dense<[-128, -1, 5]> : tensor<3xsi32>
+  %0 = "ttir.constant"() <{value = dense<[-128, -1, 5]> : tensor<3xi8>}> : () -> tensor<3xi8>
+  return %0 : tensor<3xi8>
+}
+
+func.func public @constant_large_ui8() -> tensor<3xui8> {
+  // CHECK-LABEL: @constant_large_ui8
+  // CHECK: "ttir.constant"
+  // CHECK-SAME: value = dense<[255, 1, 5]> : tensor<3xui8>
+  %0 = "ttir.constant"() <{value = dense<[255, 1, 5]> : tensor<3xui8>}> : () -> tensor<3xui8>
+  return %0 : tensor<3xui8>
 }
 
 func.func public @constant_i16() -> tensor<32x32xi16> {
   // CHECK: "ttir.full"
   // CHECK-SAME: value = 1 : i32
-  // CHECK-SAME: -> tensor<32x32xui16>
+  // CHECK-SAME: -> tensor<32x32xsi32>
   %0 = "ttir.constant"() <{value = dense<1> : tensor<32x32xi16>}> : () -> tensor<32x32xi16>
   return %0 : tensor<32x32xi16>
 }
@@ -108,7 +126,7 @@ func.func @constant_f64() -> tensor<32x32xf64> {
 func.func @constant_si8() -> tensor<32x32xsi8> {
   // CHECK: "ttir.full"
   // CHECK-SAME: value = 1 : i32
-  // CHECK-SAME: -> tensor<32x32xui8>
+  // CHECK-SAME: -> tensor<32x32xsi32>
   %0 = "ttir.constant"() <{value = dense<1> : tensor<32x32xsi8>}> : () -> tensor<32x32xsi8>
   return %0 : tensor<32x32xsi8>
 }
@@ -116,7 +134,7 @@ func.func @constant_si8() -> tensor<32x32xsi8> {
 func.func @constant_si16() -> tensor<32x32xsi16> {
   // CHECK: "ttir.full"
   // CHECK-SAME: value = 1 : i32
-  // CHECK-SAME: -> tensor<32x32xui16>
+  // CHECK-SAME: -> tensor<32x32xsi32>
   %0 = "ttir.constant"() <{value = dense<1> : tensor<32x32xsi16>}> : () -> tensor<32x32xsi16>
   return %0 : tensor<32x32xsi16>
 }

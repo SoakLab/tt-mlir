@@ -15,7 +15,7 @@ and everything around them. This page is for those who build or change the compi
 |---|---|
 | tt-mlir | 0.0.4231, the 4231st commit after upstream's tag `v0.0` |
 | LLVM, StableHLO, Shardy, FlatBuffers | the commits that [env/CMakeLists.txt](../env/CMakeLists.txt) names, with upstream's patches |
-| ttnn that the generated code calls | 0.81.0.dev20261017+windows1. Upstream builds this tt-mlir against an older tt-metal of September 2026 |
+| ttnn that the generated code calls | 0.81.0.dev20261017+windows2. Upstream builds this tt-mlir against an older tt-metal of September 2026 |
 
 ## Build
 
@@ -50,7 +50,7 @@ of a p150a with firmware 19.5 or later.
 
 On one PC with Windows 11 and Visual Studio 2022 Build Tools (compiler 19.44):
 
-- Upstream's compiler tests in `test/ttmlir`: of 2190 files, 1875 pass and 313 are skipped because they need the op model or another
+- The compiler tests in `test/ttmlir`, those of upstream and those added here: of 2195 files, 1880 pass and 313 are skipped because they need the op model or another
   card. Two do not pass:
   - `Translate/LLVM/dylib.mlir` needs the linker lld, which this build leaves out. It makes an ELF library for the runtime on Linux.
   - `Dialect/TTKernel/no_colon_mnemonics.mlir` stops at the quotation marks in its command line. The check inside it, run by itself, passes.
@@ -84,7 +84,29 @@ C:\tm\venv\Scripts\python C:\tm\t\src\llvm-project\llvm\utils\lit\lit.py -q C:\t
 | C++ | what only Clang and GCC know, in LLVM's portable names; `registerDevice` declared with the result type it is defined with, because the names that Microsoft's compiler gives to functions contain it |
 | Unit tests | the names of folders and the setting of a variable |
 
-`git log` shows every change. What the compiler does stays the same.
+`git log` shows every change.
+
+## Corrected results
+
+Some models were converted without an error and then gave wrong numbers, or were refused although the card can run them. This branch
+corrects what the tests of [TT-Forge for Windows](https://github.com/luxlith/tt-forge/tree/windows/windows) found:
+
+| Operation | Before | Now |
+|---|---|---|
+| Gather with several indexed dimensions, one of them of size 1 | rows of the wrong place | the right rows |
+| Rows picked by index, `sort` and `topk` | in 16 bits: numbers that are close together became equal | 32 bits stay 32 bits. Picking rows needs ttnn 0.81.0.dev20261017+windows2 |
+| Float to integer and back | left out, so the fraction stayed | done |
+| Conversion to bool | small numbers became false | false for 0 only |
+| Signed integers of 8 and 16 bits | negative numbers became large positive ones | kept in 32 bits |
+| `stablehlo.remainder` | the sign of the divisor | the sign of the dividend |
+| Transposed convolutions of one dimension, of JAX, and with `SAME` padding | mirrored kernel, or refused | right |
+| Max pooling with padding on one side of more than half the window | the added border counted as 0 | the border never wins |
+| A sum over windows, divided by the size of the window | stopped the compiler when the divisor was not an integer. When the sum was used elsewhere too, it became the average there | right |
+| `argmin` of JAX, `dynamic_update_slice` at a fixed place | refused | converted |
+| Average pooling with padding, computed on the PC for constants | wrong shape, sides of the padding mixed up | right |
+| Tables of constants that pass through an embedding; some reshapes with trailing dimensions of size 1 | stopped the compiler | converted |
+
+`test/ttmlir` has a test for each of the changes in C++.
 
 ## Licences
 

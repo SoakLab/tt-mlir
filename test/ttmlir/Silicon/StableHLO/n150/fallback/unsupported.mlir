@@ -28,11 +28,9 @@ module {
     }
 
     // CHECK-LABEL: func.func @test_dynamic_update_slice
-    func.func @test_dynamic_update_slice() -> tensor<4xi32> {
+    func.func @test_dynamic_update_slice(%start: tensor<i32>) -> tensor<4xi32> {
         %base = stablehlo.constant dense<[0, 0, 0, 0]> : tensor<4xi32>
         %update = stablehlo.constant dense<[9, 9]> : tensor<2xi32>
-        %start = stablehlo.constant dense<1> : tensor<i32>
-
 
         // CHECK: %[[DYNAMIC_UPDATE_SLICE:.*]] = call @cpu_hoisted_stablehlo_dynamic_update_slice_{{.*}}
         %result = stablehlo.dynamic_update_slice %base, %update, %start

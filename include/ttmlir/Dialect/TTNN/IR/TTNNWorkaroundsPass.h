@@ -17,6 +17,7 @@
 // TODO (azecevic): Forward declaration is a temporary solution to avoid
 // circular dependency issue. https://github.com/tenstorrent/tt-mlir/issues/4405
 namespace mlir::tt::ttnn {
+class EmbeddingOp;
 class SortOp;
 class SliceDynamicOp;
 class SliceStaticOp;
@@ -249,7 +250,8 @@ public:
   static TTNNOperandsWorkarounds createPool2DWithIndicesOpOperandsWorkarounds();
 
   // Create workarounds for embedding op operands.
-  static TTNNOperandsWorkarounds createEmbeddingOpOperandsWorkarounds();
+  static TTNNOperandsWorkarounds
+  createEmbeddingOpOperandsWorkarounds(ttnn::EmbeddingOp op);
 
   // Create workarounds for embedding backward op operands.
   static TTNNOperandsWorkarounds createEmbeddingBackwardOpOperandsWorkarounds();

@@ -5,7 +5,7 @@ module attributes {} {
     %0 = "ttir.constant"() <{value = dense<0> : tensor<64x128xi8>}> : () -> tensor<64x128xi8>
     // CHECK: %{{[0-9]+}} = "ttnn.full"
     // CHECK-SAME: fill_value = 0 : i32
-    // CHECK-SAME: -> tensor<64x128xui8
+    // CHECK-SAME: -> tensor<64x128xsi32
     return %0 : tensor<64x128xi8>
   }
 
@@ -13,7 +13,7 @@ module attributes {} {
     %0 = "ttir.constant"() <{value = dense<0> : tensor<64x128xi16>}> : () -> tensor<64x128xi16>
     // CHECK: %{{[0-9]+}} = "ttnn.full"
     // CHECK-SAME: fill_value = 0 : i32
-    // CHECK-SAME: -> tensor<64x128xui16
+    // CHECK-SAME: -> tensor<64x128xsi32
     return %0 : tensor<64x128xi16>
   }
 
@@ -52,7 +52,7 @@ module attributes {} {
   func.func @test_full_int8() -> tensor<64x128xi8> {
     // CHECK: %{{[0-9]+}} = "ttnn.full"
     // CHECK-SAME: fill_value = 1 : i32
-    // CHECK-SAME: -> tensor<64x128xui8
+    // CHECK-SAME: -> tensor<64x128xsi32
     %0 = "ttir.constant"() <{value = dense<1> : tensor<64x128xi8>}> : () -> tensor<64x128xi8>
     return %0 : tensor<64x128xi8>
   }
@@ -60,7 +60,7 @@ module attributes {} {
   func.func @test_full_int16() -> tensor<64x128xi16> {
     // CHECK: %{{[0-9]+}} = "ttnn.full"
     // CHECK-SAME: fill_value = 1 : i32
-    // CHECK-SAME: -> tensor<64x128xui16
+    // CHECK-SAME: -> tensor<64x128xsi32
     %0 = "ttir.constant"() <{value = dense<1> : tensor<64x128xi16>}> : () -> tensor<64x128xi16>
     return %0 : tensor<64x128xi16>
   }

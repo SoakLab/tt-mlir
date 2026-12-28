@@ -4108,16 +4108,7 @@ mlir::tt::ttir::TypecastOp::canonicalize(mlir::tt::ttir::TypecastOp op,
     assert(dtypeMid == ttcore::elementTypeToDataType(
                            producerOp.getType().getElementType()));
 
-    // If the 1st Op is narrowing and the 2nd Op is widening, we shouldn't fold.
-    // FP->Int->FP is special and should never fold, due to its truncation
-    // semantics and application in QDQ models.
-    const bool isNarrowingProducer =
-        ttcore::isNarrowingConversion(dtypeIn, dtypeMid);
-    const bool isNarrowingConsumer =
-        ttcore::isNarrowingConversion(dtypeMid, dtypeOut);
-    const bool isFpIntFp =
-        isFloat(dtypeIn) && !isFloat(dtypeMid) && isFloat(dtypeOut);
-    if (isFpIntFp || (isNarrowingProducer && !isNarrowingConsumer)) {
+    if (ttcore::losesValuesBetweenTypecasts(dtypeIn, dtypeMid, dtypeOut)) {
       return mlir::failure();
     }
   }

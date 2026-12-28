@@ -34,7 +34,7 @@ module attributes {} {
   // CHECK-LABEL: func.func @gather_3
   func.func @gather_3(%operand: tensor<732x12xf32>, %start_indices: tensor<38809x1xi32>) -> tensor<38809x12xf32> {
     // CHECK: "ttnn.embedding"
-    // CHECK-SAME: (tensor<38809x1xui32, {{.+}}>, tensor<732x12xbf16, {{.+}}>) -> tensor<38809x1x12xbf16, {{.+}}>
+    // CHECK-SAME: (tensor<38809x1xui32, {{.+}}>, tensor<732x12xf32, {{.+}}>) -> tensor<38809x1x12xf32, {{.+}}>
     // CHECK: "ttnn.reshape"
     %1 = "stablehlo.gather"(%operand, %start_indices) <{dimension_numbers = #stablehlo.gather<offset_dims = [1], collapsed_slice_dims = [0], start_index_map = [0], index_vector_dim = 1>, indices_are_sorted = false, slice_sizes = array<i64: 1, 12>}> : (tensor<732x12xf32>, tensor<38809x1xi32>) -> tensor<38809x12xf32>
     return %1 : tensor<38809x12xf32>
@@ -45,7 +45,7 @@ module attributes {} {
     // CHECK: "ttnn.reshape"
     // CHECK: "ttnn.reshape"
     // CHECK: "ttnn.embedding"
-    // CHECK-SAME: (tensor<2xui32, {{.+}}>, tensor<2048x200xbf16, {{.+}}>) -> tensor<2x200xbf16, {{.+}}>
+    // CHECK-SAME: (tensor<2xui32, {{.+}}>, tensor<2048x200xf32, {{.+}}>) -> tensor<2x200xf32, {{.+}}>
     // CHECK: "ttnn.reshape"
     %1 = "stablehlo.gather"(%operand, %start_indices) <{dimension_numbers = #stablehlo.gather<offset_dims = [2, 3], collapsed_slice_dims = [0], start_index_map = [0], index_vector_dim = 2>, indices_are_sorted = false, slice_sizes = array<i64: 1, 1, 200>}> : (tensor<2048x1x200xf32>, tensor<1x2x1xi32>) -> tensor<1x2x1x200xf32>
     return %1 : tensor<1x2x1x200xf32>
@@ -57,7 +57,7 @@ module attributes {} {
     // CHECK: "ttnn.typecast"
     // CHECK: "ttnn.matmul"
     // CHECK: "ttnn.embedding"
-    // CHECK-SAME: (tensor<2x1xui32, {{.+}}>, tensor<14x512xbf16, {{.+}}>) -> tensor<2x1x512xbf16, {{.+}}>
+    // CHECK-SAME: (tensor<2x1xui32, {{.+}}>, tensor<14x512xf32, {{.+}}>) -> tensor<2x1x512xf32, {{.+}}>
     // CHECK: "ttnn.reshape"
     %1 = "stablehlo.gather"(%operand, %start_indices) <{dimension_numbers = #stablehlo.gather<offset_dims = [1], collapsed_slice_dims = [0, 1], start_index_map = [0, 1], index_vector_dim = 1>, indices_are_sorted = false, slice_sizes = array<i64: 1, 1, 512>}> : (tensor<2x7x512xf32>, tensor<2x2xi32>) -> tensor<2x512xf32>
     return %1 : tensor<2x512xf32>
@@ -98,7 +98,7 @@ module attributes {} {
     // CHECK: "ttnn.typecast"
     // CHECK: "ttnn.matmul"
     // CHECK: "ttnn.embedding"
-    // CHECK-SAME: (tensor<1x1xui32, {{.+}}>, tensor<6x3xbf16, {{.+}}>) -> tensor<1x1x3xbf16, {{.+}}>
+    // CHECK-SAME: (tensor<1x1xui32, {{.+}}>, tensor<6x3xf32, {{.+}}>) -> tensor<1x1x3xf32, {{.+}}>
     // CHECK: "ttnn.reshape"
     %1 = "stablehlo.gather"(%operand, %start_indices) <{dimension_numbers = #stablehlo.gather<offset_dims = [1], collapsed_slice_dims = [0, 1], start_index_map = [0, 1], index_vector_dim = 1>, indices_are_sorted = false, slice_sizes = array<i64: 1, 1, 3>}> : (tensor<3x2x3xf32>, tensor<1x2xi32>) -> tensor<1x3xf32>
     return %1 : tensor<1x3xf32>
@@ -111,7 +111,7 @@ module attributes {} {
     // CHECK: "ttnn.matmul"
     // CHECK: "ttnn.reshape"
     // CHECK: "ttnn.embedding"
-    // CHECK-SAME: (tensor<4xui32, {{.+}}>, tensor<56x2xbf16, {{.+}}>) -> tensor<4x2xbf16, {{.+}}>
+    // CHECK-SAME: (tensor<4xui32, {{.+}}>, tensor<56x2xf32, {{.+}}>) -> tensor<4x2xf32, {{.+}}>
     // CHECK: "ttnn.reshape"
     %1 = "stablehlo.gather"(%operand, %start_indices) <{dimension_numbers = #stablehlo.gather<offset_dims = [2], collapsed_slice_dims = [0, 1], start_index_map = [0, 1], index_vector_dim = 2>, indices_are_sorted = false, slice_sizes = array<i64: 1, 1, 2>}> : (tensor<7x8x2xf32>, tensor<2x2x2xi32>) -> tensor<2x2x2xf32>
     return %1 : tensor<2x2x2xf32>
@@ -124,7 +124,7 @@ module attributes {} {
     // CHECK: "ttnn.matmul"
     // CHECK: "ttnn.reshape"
     // CHECK: "ttnn.embedding"
-    // CHECK-SAME: (tensor<9xui32, {{.+}}>, tensor<306x2xbf16, {{.+}}>) -> tensor<9x2xbf16, {{.+}}>
+    // CHECK-SAME: (tensor<9xui32, {{.+}}>, tensor<306x2xf32, {{.+}}>) -> tensor<9x2xf32, {{.+}}>
     // CHECK: "ttnn.reshape"
     %1 = "stablehlo.gather"(%operand, %start_indices) <{dimension_numbers = #stablehlo.gather<offset_dims = [3], collapsed_slice_dims = [0, 1], start_index_map = [0, 1], index_vector_dim = 3>, indices_are_sorted = false, slice_sizes = array<i64: 1, 1, 2>}> : (tensor<18x17x2xf32>, tensor<3x1x3x2xi32>) -> tensor<3x1x3x2xf32>
     return %1 : tensor<3x1x3x2xf32>
@@ -137,7 +137,7 @@ module attributes {} {
     // CHECK: "ttnn.matmul"
     // CHECK: "ttnn.reshape"
     // CHECK: "ttnn.embedding"
-    // CHECK-SAME: (tensor<2xui32, {{.+}}>, tensor<20x4xbf16, {{.+}}>) -> tensor<2x4xbf16, {{.+}}>
+    // CHECK-SAME: (tensor<2xui32, {{.+}}>, tensor<20x4xf32, {{.+}}>) -> tensor<2x4xf32, {{.+}}>
     // CHECK: "ttnn.reshape"
     %1 = "stablehlo.gather"(%operand, %start_indices) <{dimension_numbers = #stablehlo.gather<offset_dims = [3, 4], collapsed_slice_dims = [0, 1], start_index_map = [0, 1], index_vector_dim = 3>, indices_are_sorted = false, slice_sizes = array<i64: 1, 1, 2, 2>}> : (tensor<4x5x2x2xf32>, tensor<2x1x1x2xi32>) -> tensor<2x1x1x2x2xf32>
     return %1 : tensor<2x1x1x2x2xf32>
@@ -159,7 +159,7 @@ module attributes {} {
     // CHECK: "ttnn.typecast"
     // CHECK: "ttnn.matmul"
     // CHECK: "ttnn.embedding"
-    // CHECK-SAME: (tensor<1x1xui32, {{.+}}>, tensor<18x4xbf16, {{.+}}>) -> tensor<1x1x4xbf16, {{.+}}>
+    // CHECK-SAME: (tensor<1x1xui32, {{.+}}>, tensor<18x4xf32, {{.+}}>) -> tensor<1x1x4xf32, {{.+}}>
     // CHECK: "ttnn.reshape"
     %1 = "stablehlo.gather"(%operand, %start_indices) <{dimension_numbers = #stablehlo.gather<offset_dims = [1], collapsed_slice_dims = [0, 1, 2], start_index_map = [0, 1, 2], index_vector_dim = 1>, indices_are_sorted = false, slice_sizes = array<i64: 1, 1, 1, 4>}> : (tensor<3x2x3x4xf32>, tensor<1x3xi32>) -> tensor<1x4xf32>
     return %1 : tensor<1x4xf32>
@@ -170,7 +170,7 @@ module attributes {} {
   func.func @gather_15(%operand: tensor<1x2x3x5xf32>, %start_indices: tensor<4x1xi32>) -> (tensor<1x2x3x4xf32> {jax.result_info = "result"}) {
     // CHECK: "ttnn.reshape"
     // CHECK: "ttnn.embedding"
-    // CHECK-SAME: (tensor<4x1xui32, {{.+}}>, tensor<5x6xbf16, {{.+}}>) -> tensor<4x1x6xbf16, {{.+}}>
+    // CHECK-SAME: (tensor<4x1xui32, {{.+}}>, tensor<5x6xf32, {{.+}}>) -> tensor<4x1x6xf32, {{.+}}>
     // CHECK: "ttnn.reshape"
     %1 = "stablehlo.gather"(%operand, %start_indices) <{dimension_numbers = #stablehlo.gather<offset_dims = [0, 1, 2], collapsed_slice_dims = [3], start_index_map = [3], index_vector_dim = 1>, indices_are_sorted = false, slice_sizes = array<i64: 1, 2, 3, 1>}> : (tensor<1x2x3x5xf32>, tensor<4x1xi32>) -> tensor<1x2x3x4xf32>
     return %1 : tensor<1x2x3x4xf32>
@@ -183,7 +183,7 @@ module attributes {} {
     // CHECK: "ttnn.typecast"
     // CHECK: "ttnn.matmul"
     // CHECK: "ttnn.embedding"
-    // CHECK-SAME: (tensor<3x1xui32, {{.+}}>, tensor<35x2xbf16, {{.+}}>) -> tensor<3x1x2xbf16, {{.+}}>
+    // CHECK-SAME: (tensor<3x1xui32, {{.+}}>, tensor<35x2xf32, {{.+}}>) -> tensor<3x1x2xf32, {{.+}}>
     // CHECK: "ttnn.permute"
     %1 = "stablehlo.gather"(%operand, %start_indices) <{dimension_numbers = #stablehlo.gather<offset_dims = [0, 1], collapsed_slice_dims = [2, 3], start_index_map = [2, 3], index_vector_dim = 1>, indices_are_sorted = false, slice_sizes = array<i64: 1, 2, 1, 1>}> : (tensor<1x2x5x7xf32>, tensor<3x2xi32>) -> tensor<1x2x3xf32>
     return %1 : tensor<1x2x3xf32>

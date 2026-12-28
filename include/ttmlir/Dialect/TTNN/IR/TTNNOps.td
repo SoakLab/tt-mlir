@@ -128,9 +128,13 @@ def TTNN_TypecastOp : TTNN_Op<"typecast"> {
 
       The output data type is derived from the result tensor's TTNNLayoutAttr
       encoding via the TTNN_DtypeOpInterface.
+
+      `conservative_folding` has the meaning it has for ttir.typecast: the op
+      does not fold with another typecast if that would change the values.
     }];
 
-    let arguments = (ins AnyRankedTensor:$input);
+    let arguments = (ins AnyRankedTensor:$input,
+                         UnitAttr:$conservative_folding);
     let results = (outs AnyRankedTensor:$result);
 
     let hasFolder = 1;
@@ -1166,7 +1170,7 @@ def TTNN_EmbeddingOp : TTNN_Op<"embedding"> {
 
     let extraClassDeclaration = [{
       wa::TTNNOperandsWorkarounds getOperandsWorkarounds() {
-        return wa::TTNNOperandsWorkaroundsFactory::createEmbeddingOpOperandsWorkarounds();
+        return wa::TTNNOperandsWorkaroundsFactory::createEmbeddingOpOperandsWorkarounds(*this);
       }
     }];
 

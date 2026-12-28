@@ -10,7 +10,7 @@ module @jit_constant attributes {} {
     // CHECK-LABEL: func.func public @test_int16_scalar
     // CHECK: ttnn.full
     // CHECK-SAME: fill_value = 3 : i32
-    // CHECK-SAME: -> tensor<ui16
+    // CHECK-SAME: -> tensor<si32
     %0 = stablehlo.constant dense<3> : tensor<i16>
     return %0 : tensor<i16>
   }
@@ -19,7 +19,7 @@ module @jit_constant attributes {} {
     // CHECK-LABEL: func.func public @test_int16_scalar_empty
     // CHECK: ttnn.full
     // CHECK-SAME: fill_value = 0 : i32
-    // CHECK-SAME: -> tensor<ui16
+    // CHECK-SAME: -> tensor<si32
     %0 = stablehlo.constant dense<0> : tensor<i16>
     return %0 : tensor<i16>
   }
@@ -28,7 +28,7 @@ module @jit_constant attributes {} {
     // CHECK-LABEL: func.func public @test_int16_empty
     // CHECK: ttnn.full
     // CHECK-SAME: fill_value = 0 : i32
-    // CHECK-SAME: -> tensor<64x128xui16
+    // CHECK-SAME: -> tensor<64x128xsi32
     %0 = stablehlo.constant dense<0> : tensor<64x128xi16>
     return %0 : tensor<64x128xi16>
   }
@@ -37,7 +37,7 @@ module @jit_constant attributes {} {
     // CHECK-LABEL: func.func public @test_int16_splat
     // CHECK: ttnn.full
     // CHECK-SAME: fill_value = 3 : i32
-    // CHECK-SAME: -> tensor<64x128xui16
+    // CHECK-SAME: -> tensor<64x128xsi32
     %0 = stablehlo.constant dense<3> : tensor<64x128xi16>
     return %0 : tensor<64x128xi16>
   }

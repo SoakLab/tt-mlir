@@ -113,6 +113,7 @@ getPaddingOrDefault(mlir::DenseIntElementsAttr attr, size_t numSpatialDims) {
 // Typical initialization values for reduction ops.
 enum TypicalInitReductionValue {
   NEG_INF, // It is also used for minimum integer value.
+  POS_INF, // It is also used for maximum integer value.
   ZERO,
   ONE, // Used for cumulative product operations.
 };
@@ -137,6 +138,13 @@ static bool checkInitValue(mlir::ElementsAttr initValue, mlir::Type elementType,
     desiredI64 = std::numeric_limits<int64_t>::min();
     desiredI8 = std::numeric_limits<int8_t>::min();
     desiredI1 = false;
+  } else if (desired == TypicalInitReductionValue::POS_INF) {
+    desiredF32 = std::numeric_limits<float>::infinity();
+    desiredF64 = std::numeric_limits<double>::infinity();
+    desiredI32 = std::numeric_limits<int32_t>::max();
+    desiredI64 = std::numeric_limits<int64_t>::max();
+    desiredI8 = std::numeric_limits<int8_t>::max();
+    desiredI1 = true;
   } else if (desired == TypicalInitReductionValue::ZERO) {
     desiredF32 = 0.0;
     desiredF64 = 0.0;
@@ -159,6 +167,9 @@ static bool checkInitValue(mlir::ElementsAttr initValue, mlir::Type elementType,
     const llvm::APFloat &value = *initValue.value_begin<llvm::APFloat>();
     if (desired == TypicalInitReductionValue::NEG_INF) {
       return value.isInfinity() && value.isNegative();
+    }
+    if (desired == TypicalInitReductionValue::POS_INF) {
+      return value.isInfinity() && !value.isNegative();
     }
     if (desired == TypicalInitReductionValue::ZERO) {
       return value.isZero();
@@ -261,6 +272,55 @@ public:
 } // namespace
 
 namespace {
+// A conversion to whole numbers drops the fraction, and one to a shorter
+// integer drops the upper bits. By default the typecast op folds with the one
+// after it, as if that had not happened, so x - float(int(x)) would become 0.
+class StableHLOToTTIRConvertOpConversionPattern
+    : public OpConversionPattern<mlir::stablehlo::ConvertOp> {
+
+  using OpConversionPattern<mlir::stablehlo::ConvertOp>::OpConversionPattern;
+
+public:
+  LogicalResult
+  matchAndRewrite(mlir::stablehlo::ConvertOp srcOp,
+                  mlir::stablehlo::ConvertOp::Adaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    auto outputType = mlir::cast<RankedTensorType>(
+        getTypeConverter()->convertType(srcOp.getResult().getType()));
+    mlir::Type from = srcOp.getOperand().getType().getElementType();
+    auto to = mlir::dyn_cast<mlir::IntegerType>(
+        srcOp.getResult().getType().getElementType());
+
+    // A boolean is true for every number but 0. The typecast op does not do
+    // that: booleans are numbers like any other on the device.
+    if (to && to.getWidth() == 1 && !from.isInteger(1)) {
+      auto inputType =
+          mlir::cast<RankedTensorType>(adaptor.getOperand().getType());
+      Value zeros = rewriter.create<ttir::ZerosOp>(
+          srcOp.getLoc(), inputType,
+          llvm::to_vector_of<int32_t>(inputType.getShape()));
+      rewriter.replaceOpWithNewOp<ttir::NotEqualOp>(
+          srcOp, outputType, adaptor.getOperand(), zeros);
+      return success();
+    }
+
+    bool dropsPart = false;
+    if (to && mlir::isa<mlir::FloatType>(from)) {
+      dropsPart = true;
+    } else if (to && mlir::isa<mlir::IntegerType>(from)) {
+      // 64 bit integers become 32 bit ones anyway.
+      dropsPart = to.getWidth() < std::min(from.getIntOrFloatBitWidth(), 32u);
+    }
+
+    rewriter.replaceOpWithNewOp<ttir::TypecastOp>(
+        srcOp, outputType, adaptor.getOperand(),
+        /*conservative_folding=*/dropsPart);
+    return success();
+  }
+};
+} // namespace
+
+namespace {
 class StableHLOToTTIRReduceOpConversionPattern
     : public OpConversionPattern<mlir::stablehlo::ReduceOp> {
 
@@ -303,8 +363,12 @@ public:
       return matchAndRewriteInternal<mlir::tt::ttir::ReduceOrOp>(srcOp, adaptor,
                                                                  rewriter);
     }
-    if (isArgMax(srcOp, adaptor, rewriter)) {
+    if (isArgMax(srcOp)) {
       return matchAndRewriteInternalArgMax(srcOp, adaptor, rewriter);
+    }
+    if (isArgMax(srcOp, /*isMin=*/true)) {
+      return matchAndRewriteInternalArgMax(srcOp, adaptor, rewriter,
+                                           /*isMin=*/true);
     }
 
     return failure();
@@ -373,9 +437,23 @@ private:
   LogicalResult
   matchAndRewriteInternalArgMax(mlir::stablehlo::ReduceOp &srcOp,
                                 mlir::stablehlo::ReduceOp::Adaptor &adaptor,
-                                ConversionPatternRewriter &rewriter) const {
+                                ConversionPatternRewriter &rewriter,
+                                bool isMin = false) const {
     auto outputType = mlir::cast<RankedTensorType>(
         getTypeConverter()->convertType(srcOp.getResult(1).getType()));
+
+    // The first minimum is where the first maximum of the reversed order is.
+    Value input = adaptor.getInputs().front();
+    if (isMin) {
+      auto inputType = mlir::cast<RankedTensorType>(input.getType());
+      // Unlike -x, ~x reverses the order of all integers.
+      if (inputType.getElementType().isIntOrIndex()) {
+        input = rewriter.create<ttir::BitwiseNotOp>(srcOp->getLoc(), inputType,
+                                                    input);
+      } else {
+        input = rewriter.create<ttir::NegOp>(srcOp->getLoc(), inputType, input);
+      }
+    }
 
     // Can't reuse the original dimensions attribute because it uses i64 type.
     mlir::ArrayAttr dimArg = rewriter.getI32ArrayAttr(
@@ -391,8 +469,7 @@ private:
     // original op uses with the new op, and finally, erase the original op
     // explicitly.
     ttir::ArgMaxOp newOp = rewriter.create<tt::ttir::ArgMaxOp>(
-        srcOp->getLoc(), outputType, adaptor.getInputs().front(),
-        false /* keep_dim */, dimArg);
+        srcOp->getLoc(), outputType, input, false /* keep_dim */, dimArg);
 
     srcOp->getResults().back().replaceAllUsesWith(newOp->getResults().front());
     rewriter.eraseOp(srcOp);
@@ -414,9 +491,10 @@ private:
   // 4. One block in reducer body.
   // 5. Pattern match the ops of reducer body; tt-torch and tt-xla generates
   //    different pattern. So pattern matching is performed separately.
-  bool isArgMax(mlir::stablehlo::ReduceOp &srcOp,
-                mlir::stablehlo::ReduceOp::Adaptor &adaptor,
-                ConversionPatternRewriter &rewriter) const {
+  //
+  // With `isMin`, the same is verified for argmin: the first init value is inf
+  // or int_max, and the reducer body looks for the minimum.
+  bool isArgMax(mlir::stablehlo::ReduceOp &srcOp, bool isMin = false) const {
     if (!hasValidArgMaxInputs(srcOp.getInputs())) {
       return false;
     }
@@ -425,11 +503,11 @@ private:
       return false;
     }
 
-    if (!hasValidArgMaxInitValues(srcOp.getInitValues())) {
+    if (!hasValidArgMaxInitValues(srcOp.getInitValues(), isMin)) {
       return false;
     }
 
-    if (!hasValidArgMaxReducerBody(srcOp.getBody())) {
+    if (!hasValidArgMaxReducerBody(srcOp.getBody(), isMin)) {
       return false;
     }
 
@@ -478,13 +556,15 @@ private:
   }
 
   // Validate initialization values.
-  bool hasValidArgMaxInitValues(mlir::OperandRange initValues) const {
+  bool hasValidArgMaxInitValues(mlir::OperandRange initValues,
+                                bool isMin) const {
     if (initValues.size() != 2) {
       return false;
     }
 
     if (!verifyInitValue(initValues.front(),
-                         TypicalInitReductionValue::NEG_INF)) {
+                         isMin ? TypicalInitReductionValue::POS_INF
+                               : TypicalInitReductionValue::NEG_INF)) {
       return false;
     }
 
@@ -495,7 +575,7 @@ private:
   }
 
   // Validate reducer body.
-  bool hasValidArgMaxReducerBody(mlir::Region &body) const {
+  bool hasValidArgMaxReducerBody(mlir::Region &body, bool isMin) const {
     auto &blocks = body.getBlocks();
     if (blocks.size() != 1) {
       return false;
@@ -509,10 +589,10 @@ private:
     mlir::Operation &firstOp = operations.front();
 
     // Torch and Jax ArgMax patterns are different.
-    if (verifyTorchOpArgMaxPattern(firstOp)) {
+    if (!isMin && verifyTorchOpArgMaxPattern(firstOp)) {
       return true;
     }
-    if (verifyJaxOpArgMaxPattern(firstOp)) {
+    if (verifyJaxOpArgMaxPattern(firstOp, isMin)) {
       return true;
     }
 
@@ -596,7 +676,9 @@ private:
   // stablehlo.select / stablehlo.maximum
   // stablehlo.select
   // stablehlo.return
-  bool verifyJaxOpArgMaxPattern(mlir::Operation &operation) const {
+  //
+  // For argmin, the first comparison is LT and the maximum is a minimum.
+  bool verifyJaxOpArgMaxPattern(mlir::Operation &operation, bool isMin) const {
     mlir::Operation *op = &operation;
     if (!isa<mlir::stablehlo::CompareOp>(op)) {
       return false;
@@ -604,7 +686,8 @@ private:
     mlir::stablehlo::CompareOp compareOp0 =
         mlir::cast<mlir::stablehlo::CompareOp>(op);
     if (compareOp0.getComparisonDirection() !=
-        mlir::stablehlo::ComparisonDirection::GT) {
+        (isMin ? mlir::stablehlo::ComparisonDirection::LT
+               : mlir::stablehlo::ComparisonDirection::GT)) {
       return false;
     }
 
@@ -680,7 +763,8 @@ private:
 
       op = op->getNextNode();
       if (!isa_and_nonnull<mlir::stablehlo::SelectOp>(op) &&
-          !isa_and_nonnull<mlir::stablehlo::MaxOp>(op)) {
+          !(isMin ? isa_and_nonnull<mlir::stablehlo::MinOp>(op)
+                  : isa_and_nonnull<mlir::stablehlo::MaxOp>(op))) {
         return false;
       }
 
@@ -2123,6 +2207,47 @@ private:
         conv1dExpanded, outputPerm);
   }
 
+  // Returns the kernel reversed along its spatial dimensions. If it comes from
+  // a reverse op that did the same, that is the input of that op.
+  static Value reverseKernel(ConversionPatternRewriter &rewriter, Location loc,
+                             Value kernel,
+                             llvm::ArrayRef<int64_t> spatialDims) {
+    auto kernelType = mlir::cast<RankedTensorType>(kernel.getType());
+    llvm::ArrayRef<int64_t> shape = kernelType.getShape();
+
+    // For a 1D convolution, a reshape op after the reverse op has added a
+    // spatial dimension of size 1 at the end.
+    Value reversed = kernel;
+    if (auto reshapeOp = kernel.getDefiningOp<ttir::ReshapeOp>();
+        reshapeOp && shape.back() == 1 &&
+        reshapeOp.getInput().getType().getShape() == shape.drop_back()) {
+      reversed = reshapeOp.getInput();
+    }
+
+    if (auto reverseOp = reversed.getDefiningOp<ttir::ReverseOp>()) {
+      bool sameDims = llvm::all_of(
+          llvm::seq<int64_t>(0, kernelType.getRank()), [&](int64_t dim) {
+            return shape[dim] == 1 ||
+                   llvm::is_contained(spatialDims, dim) ==
+                       llvm::is_contained(reverseOp.getDimensions(), dim);
+          });
+      if (sameDims) {
+        return reversed == kernel
+                   ? reverseOp.getInput()
+                   : ttir::utils::createReshapeOp(rewriter, loc,
+                                                  reverseOp.getInput(), shape);
+      }
+    }
+
+    if (llvm::all_of(spatialDims,
+                     [&](int64_t dim) { return shape[dim] == 1; })) {
+      return kernel;
+    }
+    return rewriter.create<ttir::ReverseOp>(
+        ttmlir::utils::appendLocationSuffix(loc, "_weight_reverse"), kernelType,
+        kernel, spatialDims);
+  }
+
   // Create a Conv2d or ConvTranspose2d operation for a single slice.
   Value createConv2dForSlice(ConversionPatternRewriter &rewriter,
                              mlir::stablehlo::ConvolutionOp op,
@@ -2224,12 +2349,12 @@ private:
 
     RankedTensorType outputType = inputType.clone(outputShape);
 
-    Value permutedWeight = weight;
     // TTNN api handles reversing weights internally for transposed convolution.
-    // So stablehlo.reverse op is ignored and its operand is used as weight.
-    if (auto reverseOp = permutedWeight.getDefiningOp<ttir::ReverseOp>();
-        isTransposed && reverseOp) {
-      permutedWeight = reverseOp.getInput();
+    Value permutedWeight = weight;
+    if (isTransposed) {
+      permutedWeight = reverseKernel(
+          rewriter, op.getLoc(), weight,
+          adaptor.getDimensionNumbers().getKernelSpatialDimensions());
     }
     auto weightType = mlir::cast<RankedTensorType>(permutedWeight.getType());
     auto kernelPermutation = generateConvKernelPermutation(
@@ -2250,11 +2375,20 @@ private:
       // attribute. So Torch-MLIR adds output_padding with padding attribute for
       // transposed convolution during lowering.
       // https://github.com/llvm/torch-mlir/blob/main/lib/Conversion/TorchToStablehlo/Linear.cpp
+      const int64_t outputPaddingHeight = paddingMatrix[SPATIAL_DIM_HEIGHT][1] -
+                                          paddingMatrix[SPATIAL_DIM_HEIGHT][0];
+      const int64_t outputPaddingWidth = paddingMatrix[SPATIAL_DIM_WIDTH][1] -
+                                         paddingMatrix[SPATIAL_DIM_WIDTH][0];
       auto outputPaddingAttr = rewriter.getDenseI32ArrayAttr(
-          {static_cast<int32_t>(paddingMatrix[SPATIAL_DIM_HEIGHT][1] -
-                                paddingMatrix[SPATIAL_DIM_HEIGHT][0]),
-           static_cast<int32_t>(paddingMatrix[SPATIAL_DIM_WIDTH][1] -
-                                paddingMatrix[SPATIAL_DIM_WIDTH][0])});
+          {static_cast<int32_t>(std::max<int64_t>(outputPaddingHeight, 0)),
+           static_cast<int32_t>(std::max<int64_t>(outputPaddingWidth, 0))});
+      // An output padding cannot be negative. JAX has more padding at the start
+      // than at the end for "SAME", so there the op makes the rows and columns
+      // that are too many, and a slice drops them.
+      llvm::SmallVector<int64_t> fullShape(outputType.getShape());
+      fullShape[heightDim] -= std::min<int64_t>(outputPaddingHeight, 0);
+      fullShape[widthDim] -= std::min<int64_t>(outputPaddingWidth, 0);
+      const bool needsSlice = outputType.getShape() != ArrayRef(fullShape);
       // Recomputing padding attribute based on Torch-MLIR lowering of
       // conv_transposed2d op: [top, left, bottom, right].
       // https://github.com/llvm/torch-mlir/blob/main/lib/Conversion/TorchToStablehlo/Linear.cpp
@@ -2336,13 +2470,22 @@ private:
 
       // Use full builder with explicit dimension attributes.
       newConv = rewriter.create<ttir::ConvTranspose2dOp>(
-          op.getLoc(), outputType, convInput, Value(permutedWeight), Value(),
-          inputDilationAttr, paddingAttr, outputPaddingAttr, dilationAttr,
-          rewriter.getI32IntegerAttr(groups),
+          op.getLoc(), outputType.clone(fullShape), convInput,
+          Value(permutedWeight), Value(), inputDilationAttr, paddingAttr,
+          outputPaddingAttr, dilationAttr, rewriter.getI32IntegerAttr(groups),
           rewriter.getI64IntegerAttr(batchDim),
           rewriter.getI64IntegerAttr(heightDim),
           rewriter.getI64IntegerAttr(widthDim),
           rewriter.getI64IntegerAttr(channelDim));
+      if (needsSlice) {
+        llvm::SmallVector<int32_t> begins(fullShape.size(), 0);
+        llvm::SmallVector<int32_t> ends(outputType.getShape());
+        llvm::SmallVector<int32_t> steps(fullShape.size(), 1);
+        newConv = rewriter.create<ttir::SliceStaticOp>(
+            ttmlir::utils::appendLocationSuffix(op.getLoc(), "_slice"),
+            outputType, newConv, rewriter.getI32ArrayAttr(begins),
+            rewriter.getI32ArrayAttr(ends), rewriter.getI32ArrayAttr(steps));
+      }
 
     } else {
 
@@ -3540,11 +3683,18 @@ private:
   // elements in the kernel.
   std::optional<mlir::Operation *>
   extractDivisor(mlir::stablehlo::ReduceWindowOp &srcOp) const {
+    // The sum is replaced by the average, so nothing else may use the sum.
+    if (!srcOp->hasOneUse()) {
+      return std::nullopt;
+    }
     mlir::Operation *op = *srcOp->getUsers().begin();
-    if (isa_and_nonnull<mlir::stablehlo::BroadcastInDimOp>(op)) {
+    if (isa<mlir::stablehlo::BroadcastInDimOp>(op)) {
+      if (!op->hasOneUse()) {
+        return std::nullopt;
+      }
       op = *op->getUsers().begin();
     }
-    if (!isa_and_nonnull<mlir::stablehlo::DivOp>(op)) {
+    if (!isa<mlir::stablehlo::DivOp>(op)) {
       return std::nullopt;
     }
     mlir::Operation *divOp = op;
@@ -3569,9 +3719,17 @@ private:
     for (int64_t element : kernel) {
       kernelSize *= element;
     }
-    int64_t divisor =
-        constantOp.getValueAttr().getSplatValue<llvm::APInt>().getZExtValue();
-    if (divisor == kernelSize) {
+    double divisor;
+    if (isa<mlir::FloatType>(constantOp.getType().getElementType())) {
+      divisor = cast<DenseElementsAttr>(constantOp.getValueAttr())
+                    .getSplatValue<llvm::APFloat>()
+                    .convertToDouble();
+    } else {
+      divisor = static_cast<double>(constantOp.getValueAttr()
+                                        .getSplatValue<llvm::APInt>()
+                                        .getZExtValue());
+    }
+    if (divisor == static_cast<double>(kernelSize)) {
       return divOp;
     }
     return std::nullopt;
@@ -4910,6 +5068,125 @@ public:
 };
 } // namespace
 
+// Converts stablehlo.dynamic_update_slice with constant start indices to slices
+// of the operand around the update and concatenations.
+namespace {
+class StableHLOToTTIRDynamicUpdateSliceOpConversionPattern
+    : public OpConversionPattern<mlir::stablehlo::DynamicUpdateSliceOp> {
+  using OpConversionPattern<
+      mlir::stablehlo::DynamicUpdateSliceOp>::OpConversionPattern;
+
+public:
+  LogicalResult
+  matchAndRewrite(mlir::stablehlo::DynamicUpdateSliceOp srcOp,
+                  mlir::stablehlo::DynamicUpdateSliceOp::Adaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    auto operandType = cast<RankedTensorType>(adaptor.getOperand().getType());
+    auto updateType = cast<RankedTensorType>(adaptor.getUpdate().getType());
+    ArrayRef<int64_t> operandShape = operandType.getShape();
+    ArrayRef<int64_t> updateShape = updateType.getShape();
+
+    SmallVector<int32_t> starts;
+    for (auto [dim, start] : llvm::enumerate(srcOp.getStartIndices())) {
+      DenseIntElementsAttr value;
+      if (!matchPattern(start, m_Constant(&value))) {
+        return rewriter.notifyMatchFailure(
+            srcOp, "Start indices that are not constant are not supported.");
+      }
+      // The operation moves the update so that it lies inside the operand.
+      starts.push_back(std::clamp<int64_t>(
+          (*value.value_begin<llvm::APInt>()).getSExtValue(), 0,
+          operandShape[dim] - updateShape[dim]));
+    }
+
+    // Grow the update to the whole operand, one dimension at a time from the
+    // last. The dimensions after the current one are complete already.
+    Value result = adaptor.getUpdate();
+    SmallVector<int64_t> shape(updateShape);
+    for (int64_t dim = operandType.getRank() - 1; dim >= 0; --dim) {
+      if (shape[dim] == operandShape[dim]) {
+        continue;
+      }
+      auto sliceOperand = [&](int32_t begin, int32_t end) -> Value {
+        SmallVector<int32_t> begins(starts), ends;
+        for (auto [start, size] : llvm::zip_equal(starts, shape)) {
+          ends.push_back(start + size);
+        }
+        begins[dim] = begin;
+        ends[dim] = end;
+        SmallVector<int64_t> sliceShape(shape);
+        sliceShape[dim] = end - begin;
+        SmallVector<int32_t> steps(shape.size(), 1);
+        return rewriter.create<ttir::SliceStaticOp>(
+            srcOp.getLoc(),
+            RankedTensorType::get(sliceShape, operandType.getElementType(),
+                                  operandType.getEncoding()),
+            adaptor.getOperand(), rewriter.getI32ArrayAttr(begins),
+            rewriter.getI32ArrayAttr(ends), rewriter.getI32ArrayAttr(steps));
+      };
+      SmallVector<Value> parts;
+      if (starts[dim] > 0) {
+        parts.push_back(sliceOperand(0, starts[dim]));
+      }
+      parts.push_back(result);
+      int32_t end = starts[dim] + shape[dim];
+      if (end < operandShape[dim]) {
+        parts.push_back(sliceOperand(end, operandShape[dim]));
+      }
+      shape[dim] = operandShape[dim];
+      starts[dim] = 0;
+      result = rewriter.create<ttir::ConcatOp>(
+          srcOp.getLoc(),
+          RankedTensorType::get(shape, operandType.getElementType(),
+                                operandType.getEncoding()),
+          parts, static_cast<int32_t>(dim));
+    }
+    rewriter.replaceOp(srcOp, result);
+    return success();
+  }
+};
+} // namespace
+
+// The result of stablehlo.remainder has the sign of the dividend, but the
+// result of ttir.remainder has the sign of the divisor.
+namespace {
+class StableHLOToTTIRRemOpConversionPattern
+    : public OpConversionPattern<mlir::stablehlo::RemOp> {
+  using OpConversionPattern<mlir::stablehlo::RemOp>::OpConversionPattern;
+
+public:
+  LogicalResult
+  matchAndRewrite(mlir::stablehlo::RemOp srcOp,
+                  mlir::stablehlo::RemOp::Adaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    auto resultType = cast<RankedTensorType>(
+        getTypeConverter()->convertType(srcOp.getResult().getType()));
+    if (resultType.getElementType().isUnsignedInteger()) {
+      rewriter.replaceOpWithNewOp<ttir::RemainderOp>(
+          srcOp, resultType, adaptor.getLhs(), adaptor.getRhs());
+      return success();
+    }
+
+    // rem(x, y) = x < 0 ? -(|x| mod |y|) : |x| mod |y|
+    Location loc = srcOp.getLoc();
+    Value lhs = rewriter.create<ttir::AbsOp>(loc, resultType, adaptor.getLhs());
+    Value rhs = rewriter.create<ttir::AbsOp>(loc, resultType, adaptor.getRhs());
+    Value remainder =
+        rewriter.create<ttir::RemainderOp>(loc, resultType, lhs, rhs);
+    Value negated = rewriter.create<ttir::NegOp>(loc, resultType, remainder);
+    Value zero = rewriter.create<ttir::ConstantOp>(
+        loc, resultType, cast<ElementsAttr>(rewriter.getZeroAttr(resultType)));
+    auto conditionType = RankedTensorType::get(
+        resultType.getShape(), rewriter.getI1Type(), resultType.getEncoding());
+    Value isNegative = rewriter.create<ttir::LessThanOp>(
+        loc, conditionType, adaptor.getLhs(), zero);
+    rewriter.replaceOpWithNewOp<ttir::WhereOp>(srcOp, resultType, isNegative,
+                                               negated, remainder);
+    return success();
+  }
+};
+} // namespace
+
 // NOTE: StableHLO Dynamic Slice Op clamps start indices to ensure validity,
 // but we don't. Would add multiple ops (worse perf) and doesn't appear in test
 // models.
@@ -5312,7 +5589,7 @@ public:
                          "ops.");
       auto flattenedIndices = flattenStartIndices(
           rewriter, inputPermuted.getType().getShape(), srcOp.getOperand(),
-          startIndices, originalStartIndexMap, indexVectorDim);
+          startIndices, originalStartIndexMap, startIndexMap, indexVectorDim);
       startIndices = mlir::cast<mlir::TypedValue<mlir::RankedTensorType>>(
           flattenedIndices.getResult());
     } else if (originalStartIndexMap.size() != numIndexingDims) {
@@ -5414,11 +5691,15 @@ public:
   // - then we add matmul to transform the indices
   // Example: indexingDimsSizes = [3, 5], startIndices[...] = (i, j) ->
   // startIndices[...] = 5 * i + j (because reshaped indexingDimSize is 15)
+  // - startIndexMap names the input dim of each index, flattenedDims names the
+  // dims that lead inputShape. Dims of startIndexMap that are not in
+  // flattenedDims are sliced fully, so their index is always 0.
   static ttir::MatmulOp
   flattenStartIndices(ConversionPatternRewriter &rewriter,
                       ArrayRef<int64_t> inputShape, Value originalOperand,
                       mlir::TypedValue<mlir::RankedTensorType> startIndices,
-                      ArrayRef<int64_t> startIndexMap, int64_t indexVectorDim) {
+                      ArrayRef<int64_t> startIndexMap,
+                      ArrayRef<int64_t> flattenedDims, int64_t indexVectorDim) {
     auto startIndicesType = startIndices.getType();
     auto numIndexingDims = startIndexMap.size();
     auto *ctx = rewriter.getContext();
@@ -5450,10 +5731,11 @@ public:
         typecastResultType, startIndicesPermuted);
 
     // Const op with correct strides to matmul indices with.
-    llvm::SmallVector<float> strides(numIndexingDims);
+    llvm::SmallVector<float> strides(numIndexingDims, 0.0f);
     int dimensionOffset = 1;
-    for (int i = numIndexingDims - 1; i >= 0; i--) {
-      strides[i] = dimensionOffset;
+    for (int i = flattenedDims.size() - 1; i >= 0; i--) {
+      strides[llvm::find(startIndexMap, flattenedDims[i]) -
+              startIndexMap.begin()] = dimensionOffset;
       dimensionOffset *= inputShape[i];
     }
     auto tensorType = mlir::RankedTensorType::get(
@@ -6500,7 +6782,7 @@ public:
     auto flattenedIndices =
         StableHLOGatherToEmbeddingPattern::flattenStartIndices(
             rewriter, inputPermuted.getType().getShape(), srcOp.getOperand(),
-            startIndices, partialDims, indexVectorDim);
+            startIndices, partialDims, partialDims, indexVectorDim);
     auto reshapedIndices =
         StableHLOGatherToEmbeddingPattern::reshapeStartIndices(
             rewriter,
@@ -10263,9 +10545,7 @@ addElementwiseUnaryOpsConversionPatterns(MLIRContext *ctx,
       typeConverter, ctx);
   patterns.add<StableHLOToTTIROpDefaultConversionPattern<
       mlir::stablehlo::CbrtOp, mlir::tt::ttir::CbrtOp>>(typeConverter, ctx);
-  patterns.add<StableHLOToTTIROpDefaultConversionPattern<
-      mlir::stablehlo::ConvertOp, mlir::tt::ttir::TypecastOp>>(typeConverter,
-                                                               ctx);
+  patterns.add<StableHLOToTTIRConvertOpConversionPattern>(typeConverter, ctx);
   patterns.add<StableHLOToTTIROpDefaultConversionPattern<
       mlir::stablehlo::CeilOp, mlir::tt::ttir::CeilOp>>(typeConverter, ctx);
   patterns.add<StableHLOToTTIROpDefaultConversionPattern<
@@ -10326,8 +10606,7 @@ addElementwiseBinaryOpsConversionPatterns(MLIRContext *ctx,
   patterns.add<StableHLOToTTIROpDefaultConversionPattern<
       mlir::stablehlo::SubtractOp, mlir::tt::ttir::SubtractOp>>(typeConverter,
                                                                 ctx);
-  patterns.add<StableHLOToTTIROpDefaultConversionPattern<
-      mlir::stablehlo::RemOp, mlir::tt::ttir::RemainderOp>>(typeConverter, ctx);
+  patterns.add<StableHLOToTTIRRemOpConversionPattern>(typeConverter, ctx);
   patterns.add<StableHLOToTTIROpDefaultConversionPattern<
       mlir::stablehlo::SelectOp, mlir::tt::ttir::WhereOp>>(typeConverter, ctx);
   patterns.add<StableHLOToTTIROpDefaultConversionPattern<
@@ -10482,6 +10761,8 @@ static void addSliceOpConversionPattern(MLIRContext *ctx,
 static void addDynamicSliceOpConversionPattern(MLIRContext *ctx,
                                                RewritePatternSet &patterns,
                                                TypeConverter &typeConverter) {
+  patterns.add<StableHLOToTTIRDynamicUpdateSliceOpConversionPattern>(
+      typeConverter, ctx);
   patterns.add<StableHLOToTTIRDynamicSliceOpConversionPattern>(typeConverter,
                                                                ctx);
 }

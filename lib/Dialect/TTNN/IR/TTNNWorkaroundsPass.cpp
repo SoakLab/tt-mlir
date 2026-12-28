@@ -137,34 +137,42 @@ TTNNOperandsWorkaroundsFactory::createPool2DWithIndicesOpOperandsWorkarounds() {
 
 // Factory method to create a set of workarounds for embedding operation
 // operands. The embedding operation expects the input to be in row-major layout
-// and the weight operand to use the bf16 data type. Since the output of the
-// embedding operation follows the same format as the weight operand, the same
-// workaround is applied to the output operand.
+// and the weight operand to use the bf16 data type or a type of 32 bits, which
+// it copies unchanged. Since the output of the embedding operation follows the
+// same format as the weight operand, the same workaround is applied to the
+// output operand.
 //
 // Metal issue for input operand workaround:
 // https://github.com/tenstorrent/tt-metal/issues/14915
 //
-// Metal issue weight operand workaround:
-// TBD
+// ttnn.embedding takes weights of 32 bits since version
+// 0.81.0.dev20261017+windows2 of the Windows port.
 TTNNOperandsWorkarounds
-TTNNOperandsWorkaroundsFactory::createEmbeddingOpOperandsWorkarounds() {
-  // Create input and bf16 workarounds.
+TTNNOperandsWorkaroundsFactory::createEmbeddingOpOperandsWorkarounds(
+    ttnn::EmbeddingOp op) {
+  ttcore::DataType weightType =
+      ttcore::elementTypeToDataType(op.getWeight().getType().getElementType());
+  if (weightType != ttcore::DataType::Float32 &&
+      weightType != ttcore::DataType::Int32 &&
+      weightType != ttcore::DataType::UInt32) {
+    weightType = ttcore::DataType::BFloat16;
+  }
+
+  // Create input and weight workarounds.
   TTNNOperandWorkarounds inputRowMajorInt32Workaround;
   inputRowMajorInt32Workaround.tensorLayoutWorkaround = Layout::RowMajor;
   inputRowMajorInt32Workaround.tensorDataTypeWorkaround =
       ttcore::DataType::UInt32;
-  TTNNOperandWorkarounds weightRowMajorBf16Workaround;
-  weightRowMajorBf16Workaround.tensorLayoutWorkaround = Layout::RowMajor;
-  weightRowMajorBf16Workaround.tensorDataTypeWorkaround =
-      ttcore::DataType::BFloat16;
-  TTNNOperandWorkarounds outputTiledBf16Workaround;
-  outputTiledBf16Workaround.tensorLayoutWorkaround = Layout::Tile;
-  outputTiledBf16Workaround.tensorDataTypeWorkaround =
-      ttcore::DataType::BFloat16;
+  TTNNOperandWorkarounds weightRowMajorWorkaround;
+  weightRowMajorWorkaround.tensorLayoutWorkaround = Layout::RowMajor;
+  weightRowMajorWorkaround.tensorDataTypeWorkaround = weightType;
+  TTNNOperandWorkarounds outputTiledWorkaround;
+  outputTiledWorkaround.tensorLayoutWorkaround = Layout::Tile;
+  outputTiledWorkaround.tensorDataTypeWorkaround = weightType;
   return TTNNOperandsWorkarounds::createEmptyTTNNOperandsWorkarounds(0, 0)
       .addInputOperandWorkaround(inputRowMajorInt32Workaround)
-      .addInputOperandWorkaround(weightRowMajorBf16Workaround)
-      .addOutputOperandWorkaround(outputTiledBf16Workaround);
+      .addInputOperandWorkaround(weightRowMajorWorkaround)
+      .addOutputOperandWorkaround(outputTiledWorkaround);
 }
 
 // Factory method to create a set of workarounds for embedding backward
@@ -1068,22 +1076,21 @@ TTNNOperandsWorkaroundsFactory::createReduceProdOpOperandsWorkarounds() {
 // tt-metal generates indices of type UInt16 or UInt32 depending on padded size.
 // Any mismatch between generated and expected data type will cause runtime to
 // assert. Issue page: https://github.com/tenstorrent/tt-mlir/issues/4405
-// tt-metal also only supports BFloat16 or UInt16 for input tensors, not
-// Float32. Issue page: https://github.com/tenstorrent/tt-metal/issues/37322
+// Of the integer types, tt-metal only supports UInt16 for input tensors.
 TTNNOperandsWorkarounds
 TTNNOperandsWorkaroundsFactory::createSortOpOperandsWorkarounds(
     ttnn::SortOp op) {
-  // Check input tensor type - tt-metal only supports BFloat16 or UInt16
   auto inputElementType = op.getInput().getType().getElementType();
   TTNNOperandWorkarounds inputOutputWorkaround;
-  if (isa<IntegerType>(inputElementType) &&
-      !(inputElementType.isInteger(16) &&
-        inputElementType.isUnsignedInteger())) {
-    // Convert integer input to ui16
-    inputOutputWorkaround.tensorDataTypeWorkaround = ttcore::DataType::UInt16;
-  } else if (inputElementType.isF32()) {
-    // Convert f32 input to bf16
-    inputOutputWorkaround.tensorDataTypeWorkaround = ttcore::DataType::BFloat16;
+  if (auto integerType = dyn_cast<IntegerType>(inputElementType)) {
+    if (integerType.isUnsigned() && integerType.getWidth() < 16) {
+      inputOutputWorkaround.tensorDataTypeWorkaround = ttcore::DataType::UInt16;
+    } else if (!integerType.isUnsignedInteger(16)) {
+      // UInt16 has no negative numbers and none above 65535. Float32 holds
+      // every integer up to 2^24.
+      inputOutputWorkaround.tensorDataTypeWorkaround =
+          ttcore::DataType::Float32;
+    }
   }
 
   // Check output indices type - tt-metal generates UInt16 or UInt32 based on
@@ -2019,8 +2026,9 @@ TTNNOperandsWorkarounds TTNNOperandsWorkaroundsFactory::
 // TopK op pads the dimension to tile size, and uses UInt32 for indices if
 // padded dimension size > uint16_t::max
 
-// Input is forced to BFloat16 unless it is already BFloat16 or BFP_BFloat8.
-// Issue page: https://github.com/tenstorrent/tt-metal/issues/40086
+// Input is forced to Float32 unless it is already Float32, BFloat16 or
+// BFP_BFloat8. In BFloat16, numbers that are close to each other would become
+// equal and get the wrong indices.
 TTNNOperandsWorkarounds
 TTNNOperandsWorkaroundsFactory::createTopKOpOperandsWorkarounds(
     ttnn::TopKOp op) {
@@ -2032,11 +2040,11 @@ TTNNOperandsWorkaroundsFactory::createTopKOpOperandsWorkarounds(
   wa::TTNNOperandWorkarounds inputWorkaround;
   wa::TTNNOperandWorkarounds outputValuesWorkaround;
 
-  if (!inputDataType || (*inputDataType != ttcore::DataType::BFloat16 &&
+  if (!inputDataType || (*inputDataType != ttcore::DataType::Float32 &&
+                         *inputDataType != ttcore::DataType::BFloat16 &&
                          *inputDataType != ttcore::DataType::BFP_BFloat8)) {
-    inputWorkaround.tensorDataTypeWorkaround = ttcore::DataType::BFloat16;
-    outputValuesWorkaround.tensorDataTypeWorkaround =
-        ttcore::DataType::BFloat16;
+    inputWorkaround.tensorDataTypeWorkaround = ttcore::DataType::Float32;
+    outputValuesWorkaround.tensorDataTypeWorkaround = ttcore::DataType::Float32;
   } else {
     outputValuesWorkaround.tensorDataTypeWorkaround = *inputDataType;
   }

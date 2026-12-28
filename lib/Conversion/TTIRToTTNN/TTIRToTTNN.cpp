@@ -33,6 +33,7 @@
 #include "llvm/Support/MathExtras.h"
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <numeric>
 #include <optional>
 
@@ -2487,13 +2488,16 @@ public:
           mlir::cast<mlir::TypedValue<mlir::RankedTensorType>>(input),
           nhwcShape, rewriter, op.getLoc());
 
-      // Apply padding to NHWC tensor.
+      // Apply padding to NHWC tensor. A maximum must never come from padding.
+      constexpr float padValue = std::is_same_v<TTIROpTy, ttir::AvgPool2dOp>
+                                     ? 0.0f
+                                     : -std::numeric_limits<float>::infinity();
       llvm::SmallVector<int32_t> nhwcPadding = {
           0, 0, paddingTop, paddingBottom, paddingLeft, paddingRight, 0, 0};
       auto paddedInput = ttir_to_ttnn::utils::generatePad(
           mlir::cast<mlir::TypedValue<mlir::RankedTensorType>>(
               unflattenedInput.getResult()),
-          nhwcPadding, rewriter, op.getLoc());
+          nhwcPadding, rewriter, op.getLoc(), padValue);
 
       // Flatten back to (1, 1, N*H'*W', C).
       int64_t paddedHeight = inputHeight + paddingTop + paddingBottom;
@@ -2641,7 +2645,7 @@ public:
 
     rewriter.replaceOpWithNewOp<ttnn::TypecastOp>(
         op, this->getTypeConverter()->convertType(resultType),
-        adaptor.getInput());
+        adaptor.getInput(), op.getConservativeFolding());
     return success();
   }
 };

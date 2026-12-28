@@ -145,9 +145,10 @@ private:
         axesGroups.push_back(std::move(group));
       }
     }
-    TT_assertv(inputIndex == rank,
-               "input is not fully consumed: input_index{}, rank={}",
-               inputIndex, rank);
+    // Trailing axes of size 1 can be left over.
+    if (inputIndex != rank) {
+      return {};
+    }
 
     return axesGroups;
   }

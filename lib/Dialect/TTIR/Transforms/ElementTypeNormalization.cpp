@@ -116,7 +116,12 @@ private:
 
     llvm::SmallVector<mlir::APInt> intValues;
     for (mlir::APInt v : attr.getValues<mlir::APInt>()) {
-      intValues.push_back(bitWidth == 64 ? v.truncSSat(32) : v);
+      if (bitWidth == 64) {
+        v = v.truncSSat(32);
+      }
+      // Signed integers of 8 and 16 bits become 32 bits wide.
+      intValues.push_back(
+          v.sextOrTrunc(newType.getElementType().getIntOrFloatBitWidth()));
     }
 
     return mlir::DenseElementsAttr::get(newType, intValues);

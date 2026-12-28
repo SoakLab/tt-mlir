@@ -84,7 +84,8 @@ module @test_conv_transpose {
     // CHECK-SAME: shape = [1 : i32, 14 : i32, 14 : i32, 1088 : i32]
     // CHECK-SAME: tensor<1x1x196x1088xf32,
     // CHECK-SAME: -> tensor<1x14x14x1088xf32,
-    %0 = stablehlo.convolution(%arg0, %arg1) dim_numbers = [b, 0, 1, f]x[0, 1, o, i]->[b, 0, 1, f], window = {pad = [[1, 2], [1, 2]], lhs_dilate = [2, 2]} {batch_group_count = 1 : i64, feature_group_count = 17 : i64} : (tensor<1x7x7x1088xf32>, tensor<3x3x1088x64xf32>) -> tensor<1x14x14x1088xf32>
-    return %0 : tensor<1x14x14x1088xf32>
+    %0 = stablehlo.reverse %arg1, dims = [0, 1] : tensor<3x3x1088x64xf32>
+    %1 = stablehlo.convolution(%arg0, %0) dim_numbers = [b, 0, 1, f]x[0, 1, o, i]->[b, 0, 1, f], window = {pad = [[1, 2], [1, 2]], lhs_dilate = [2, 2]} {batch_group_count = 1 : i64, feature_group_count = 17 : i64} : (tensor<1x7x7x1088xf32>, tensor<3x3x1088x64xf32>) -> tensor<1x14x14x1088xf32>
+    return %1 : tensor<1x14x14x1088xf32>
 }
 }

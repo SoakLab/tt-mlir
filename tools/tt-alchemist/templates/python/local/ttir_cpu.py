@@ -66,13 +66,21 @@ def _pool_to_nchw(t, batch_size, input_h, input_w, channels):
     return t.reshape(batch_size, input_h, input_w, channels).permute(0, 3, 1, 2)
 
 
+def _pool_to_nhwc(result, t, batch_size, input_h, input_w):
+    """NCHW pooling result to NHWC, or to (1, 1, N*H*W, C) if the input is so."""
+    result = result.permute(0, 2, 3, 1)
+    if tuple(t.shape[:3]) != (batch_size, input_h, input_w):
+        result = result.reshape(1, 1, -1, result.shape[-1])
+    return result
+
+
 def _pool_padding(x, padding):
     """Normalize 4-element asymmetric padding for pooling ops.
 
     Returns (x, torch_padding) where x may have been explicitly padded.
     """
     if isinstance(padding, (list, tuple)) and len(padding) == 4:
-        pad_t, pad_b, pad_l, pad_r = padding
+        pad_t, pad_l, pad_b, pad_r = padding
         pad_val = float("-inf") if x.is_floating_point() else torch.iinfo(x.dtype).min
         x = F.pad(x, (pad_l, pad_r, pad_t, pad_b), mode="constant", value=pad_val)
         return x, 0
@@ -640,10 +648,11 @@ def _max_pool2d_core(
         ceil_mode=ceil_mode,
         return_indices=True,
     )
-    values = values.permute(0, 2, 3, 1)  # NCHW -> NHWC
+    values = _pool_to_nhwc(values, t, batch_size, input_h, input_w)
     if not return_indices:
         return values
-    return values, indices.permute(0, 2, 3, 1).to(torch.int32)
+    indices = _pool_to_nhwc(indices, t, batch_size, input_h, input_w)
+    return values, indices.to(torch.int32)
 
 
 def max_pool2d(
@@ -717,7 +726,7 @@ def avg_pool2d(
 ):
     x = _pool_to_nchw(t, batch_size, input_h, input_w, channels)
 
-    # Resolve padding to (pad_t, pad_b, pad_l, pad_r) or a torch-compatible
+    # Resolve padding to (pad_t, pad_l, pad_b, pad_r) or a torch-compatible
     # symmetric tuple.  PyTorch enforces padding <= kernel_size // 2, so
     # large symmetric padding must be applied manually via F.pad.
     ks = (
@@ -726,7 +735,7 @@ def avg_pool2d(
         else (kernel_size, kernel_size)
     )
     if isinstance(padding, (list, tuple)) and len(padding) == 4:
-        pad_t, pad_b, pad_l, pad_r = padding
+        pad_t, pad_l, pad_b, pad_r = padding
     elif isinstance(padding, (list, tuple)) and len(padding) == 2:
         pad_t, pad_b, pad_l, pad_r = padding[0], padding[0], padding[1], padding[1]
     else:
@@ -747,7 +756,7 @@ def avg_pool2d(
             sum_pool = F.avg_pool2d(x_padded, ks, tuple(stride), 0, ceil_mode, True)
             cnt_pool = F.avg_pool2d(ones_padded, ks, tuple(stride), 0, ceil_mode, True)
             result = sum_pool / cnt_pool.clamp(min=1e-8)
-            return result.permute(0, 2, 3, 1)
+            return _pool_to_nhwc(result, t, batch_size, input_h, input_w)
         x = F.pad(x, (pad_l, pad_r, pad_t, pad_b))
         torch_padding = 0
     result = F.avg_pool2d(
@@ -758,7 +767,7 @@ def avg_pool2d(
         ceil_mode=ceil_mode,
         count_include_pad=count_include_pad,
     )
-    return result.permute(0, 2, 3, 1)  # NCHW -> NHWC
+    return _pool_to_nhwc(result, t, batch_size, input_h, input_w)
 
 
 def global_avg_pool2d(input_tensor, **_):

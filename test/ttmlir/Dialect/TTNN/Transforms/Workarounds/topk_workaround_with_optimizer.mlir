@@ -58,26 +58,22 @@ module {
 }
 
 // -----
-// Bonus case: f32 input must also be converted to bf16 by the workaround,
+// Bonus case: f32 input must stay f32,
 // matching `topk_f32_input_workaround.mlir` but with optimizer-enabled.
 
 module {
   func.func public @test_topk_workaround_with_optimizer_f32_input(%arg0: tensor<2x3x32x128xf32>) -> (tensor<2x3x32x5xf32>, tensor<2x3x32x5xsi32>) {
     // CHECK-LABEL: func.func public @test_topk_workaround_with_optimizer_f32_input
-    // CHECK: %[[INPUT_BF16:.*]] = "ttnn.to_tensor_spec"(%arg0)
-    // CHECK-SAME: tensor<2x3x32x128xf32
-    // CHECK-SAME: -> tensor<2x3x32x128xbf16
-    // CHECK: %[[VALUES:.*]], %[[INDICES:.*]] = "ttnn.topk"(%[[INPUT_BF16]])
+    // CHECK-NOT: bf16
+    // CHECK: %[[VALUES:.*]], %[[INDICES:.*]] = "ttnn.topk"(%arg0)
     // CHECK-SAME: <{dim = -1 : si32, k = 5 : i32, largest = true, sorted = false}>
-    // CHECK-SAME: tensor<2x3x32x128xbf16
-    // CHECK-SAME: -> (tensor<2x3x32x5xbf16
+    // CHECK-SAME: tensor<2x3x32x128xf32
+    // CHECK-SAME: -> (tensor<2x3x32x5xf32
     // CHECK-SAME: tensor<2x3x32x5xui16
     // CHECK: %{{[0-9]+}} = "ttnn.to_tensor_spec"(%[[INDICES]])
     // CHECK-SAME: tensor<2x3x32x5xui16
     // CHECK-SAME: -> tensor<2x3x32x5xsi32
-    // CHECK: %{{[0-9]+}} = "ttnn.to_tensor_spec"(%[[VALUES]])
-    // CHECK-SAME: tensor<2x3x32x5xbf16
-    // CHECK-SAME: -> tensor<2x3x32x5xf32
+    // CHECK-NOT: bf16
     %values, %indices = "ttir.topk"(%arg0) { k = 5 : i32 } : (tensor<2x3x32x128xf32>) -> (tensor<2x3x32x5xf32>, tensor<2x3x32x5xsi32>)
     return %values, %indices : tensor<2x3x32x5xf32>, tensor<2x3x32x5xsi32>
   }

@@ -1353,6 +1353,20 @@ static ::mlir::LogicalResult verifyQuantizeOpCommon(
 ::llvm::LogicalResult
 mlir::tt::ttnn::TypecastOp::canonicalize(TypecastOp typecastOp,
                                          ::mlir::PatternRewriter &rewriter) {
+  auto previousOp = typecastOp.getInput().getDefiningOp<TypecastOp>();
+  if (previousOp && (typecastOp.getConservativeFolding() ||
+                     previousOp.getConservativeFolding())) {
+    auto dataType = [](mlir::Value value) {
+      return ttcore::elementTypeToDataType(
+          mlir::cast<RankedTensorType>(value.getType()).getElementType());
+    };
+    if (ttcore::losesValuesBetweenTypecasts(dataType(previousOp.getInput()),
+                                            dataType(typecastOp.getInput()),
+                                            dataType(typecastOp.getResult()))) {
+      return mlir::failure();
+    }
+  }
+
   // NOLINTNEXTLINE
   return foldConsecutiveDataCastOps(typecastOp, rewriter);
 }
