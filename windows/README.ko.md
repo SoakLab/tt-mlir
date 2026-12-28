@@ -11,6 +11,8 @@ tt-mlir은 TT-Forge 안에 있는 컴파일러입니다. 이 가지(branch)는 �
 
 ## 버전
 
+윈도우용 포트들이 서로 어떻게 이어지는지는 [무엇이 필요한가요](https://github.com/SoakLab/tt-wind/blob/p100-p150/docs/which.ko.md)에 있습니다.
+
 | 부분 | 버전 |
 |---|---|
 | tt-mlir | 0.0.4231 (원본의 `v0.0` 표시 뒤 4231번째 커밋) |

@@ -11,6 +11,8 @@ and everything around them. This page is for those who build or change the compi
 
 ## Versions
 
+[Which parts you need](https://github.com/SoakLab/tt-wind/blob/p100-p150/docs/which.md) shows how all the Windows ports fit together.
+
 | Part | Version |
 |---|---|
 | tt-mlir | 0.0.4231, the 4231st commit after upstream's tag `v0.0` |

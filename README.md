@@ -5,6 +5,7 @@
 > - **Start here: [windows/README.md](windows/README.md)** (versions, build, use, what was tested, what is not ported) · [한국어 안내](windows/README.ko.md)
 > - It needs [ttnn for Windows](https://github.com/SoakLab/tt-metal/tree/p150-windows/windows). The versions on PyPI are for
 >   Linux only.
+> - Not sure which of the Windows ports you need? [Which parts you need](https://github.com/SoakLab/tt-wind/blob/p100-p150/docs/which.md) · [무엇이 필요한가요](https://github.com/SoakLab/tt-wind/blob/p100-p150/docs/which.ko.md)
 > - Questions and problems with the Windows port: [open an issue here](https://github.com/SoakLab/tt-mlir/issues), not at Tenstorrent.
 >
 > Below is upstream's text for Linux, unchanged.
